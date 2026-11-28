@@ -1710,10 +1710,11 @@ static void draw_sprite_banner(unsigned char sx, unsigned char sy, const char *s
     unsigned char oid = oam_id;
     while (*s) {
         if (*s != ' ') {
-            OAM_MEM[oid++] = sy;
-            OAM_MEM[oid++] = (unsigned char)*s;
-            OAM_MEM[oid++] = pal;
-            OAM_MEM[oid++] = sx;
+            OAM_MEM[oid]     = sy;
+            OAM_MEM[oid + 1] = (unsigned char)*s;
+            OAM_MEM[oid + 2] = pal;
+            OAM_MEM[oid + 3] = sx;
+            oid = (unsigned char)(oid + 4);
         }
         sx = (unsigned char)(sx + 8);
         s++;

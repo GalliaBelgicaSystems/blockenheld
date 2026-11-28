@@ -65,10 +65,11 @@ static unsigned char bot_scan_step(Player *p) {
         for (r = bot_scan_row; r < end_r; r++) {
             cnt = 0;
             for (x = 0; x < W; x++) {
-                if (zp_grid[idx++]) {
+                if (zp_grid[idx]) {
                     cnt++;
                     if (r < bot_top_y[x]) bot_top_y[x] = r;
                 }
+                idx++;
             }
             bot_row_cnt[r] = cnt;
         }
