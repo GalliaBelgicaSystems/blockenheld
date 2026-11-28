@@ -2284,6 +2284,22 @@ static void go_menu_sfx(void) {
     sfx_trigger(SFX_ACCEPT);
 }
 
+static void update_border_pal(void) {
+    unsigned char c2 = ((rec.opt_theme & 3) == 2) ? 0x00 : 0x17;
+    unsigned char c3 = 0x27;
+    if (EXT->zone_tmr != 0) {
+        if (frame_cnt & ((EXT->zone_tmr < 45) ? 2 : 4)) {
+            c2 = 0x38; c3 = 0x30;
+        } else {
+            c2 = 0x27; c3 = 0x38;
+        }
+    } else if (EXT->danger && (frame_cnt & 8)) {
+        c2 = 0x16;
+    }
+    pal_col(2, c2);
+    pal_col(3, c3);
+}
+
 /* ---------- Main Entry Point ---------- */
 
 void main(void) {
@@ -2311,9 +2327,9 @@ void main(void) {
         } else {
             scroll(0, 0);
         }
-        /* Subtle Danger / Panic crimson border pulse when stack reaches top 4 rows */
+        /* Well border FX: fast golden glow/blink in Zone, or crimson pulse in Danger */
         if (mode == MODE_SOLO || mode == MODE_VERSUS) {
-            pal_col(2, (EXT->danger && (frame_cnt & 8)) ? 0x16 : palette_bg[2]);
+            update_border_pal();
         }
         sfx_update();
 
@@ -2521,7 +2537,8 @@ void main(void) {
                     bgm_stop();
                     bgm_fast = 0;
                     EXT->danger = 0;
-                    pal_col(2, palette_bg[2]);
+                    EXT->zone_tmr = 0;
+                    update_border_pal();
                     if (mode == MODE_VERSUS) {
                         unsigned char goal = set_goals[rec.opt_sets % 3];
                         if (p1.over && p2.over) {
