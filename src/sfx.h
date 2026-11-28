@@ -28,6 +28,7 @@
 #define SFX_GARBAGE  8
 #define SFX_MENU     9
 #define SFX_GAMEOVER 10
+#define SFX_BOOT     11
 
 static unsigned char sfx_id = 0;
 static unsigned char sfx_tick = 0;
@@ -142,6 +143,13 @@ static void sfx_update(void) {
             else if (sfx_tick == 8) sfx_play_tone(0xB7, 0x01C0);
             else if (sfx_tick == 16) sfx_play_tone(0xB6, 0x0240);
             else if (sfx_tick >= 26) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
+            break;
+
+        case SFX_BOOT:
+            if (sfx_tick == 0) sfx_play_tone(0xB7, 0x0100);
+            else if (sfx_tick == 6) sfx_play_tone(0xB8, 0x0080);
+            else if (sfx_tick == 14) sfx_play_tone(0xB4, 0x0080);
+            else if (sfx_tick >= 20) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
             break;
 
         default:

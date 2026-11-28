@@ -21,6 +21,7 @@
 #include <string.h>
 #include "apotris_port.h"
 #include "sfx.h"
+#include "splash_logo_map.h"
 
 #define W 10
 #define H 20
@@ -28,11 +29,15 @@
 #define EMPTY   0
 #define GARBAGE 8
 
-#define MODE_MENU     0
-#define MODE_SOLO     1
-#define MODE_VERSUS   2
-#define MODE_PAUSE    3
-#define MODE_GAMEOVER 4
+#define MODE_SPLASH   0
+#define MODE_MENU     1
+#define MODE_SOLO     2
+#define MODE_VERSUS   3
+#define MODE_PAUSE    4
+#define MODE_GAMEOVER 5
+#define MODE_CREDITS  6
+
+#define SPLASH_FRAMES 150
 
 #define CALLOUT_NONE    0
 #define CALLOUT_DOUBLE  1
@@ -109,8 +114,9 @@ static unsigned char vram_buf[VRAM_BUF_MAX];
 static unsigned char vram_len;
 static unsigned char attr_buf[64];
 
-static unsigned char mode = MODE_MENU;
+static unsigned char mode = MODE_SPLASH;
 static unsigned char prev_mode = MODE_SOLO;
+static unsigned char splash_timer = 0;
 static unsigned char menu_choice = 0; /* 0=Solo, 1=Versus, 2=Start Level */
 static unsigned char start_level = 1;
 static unsigned char pad1, pad2, old1, old2;
@@ -121,6 +127,14 @@ static unsigned char menu_dirty;
 
 /* 16-bit xorshift PRNG with Apotris-style input entropy mixing */
 static unsigned int rng_state = 0xACE1u;
+
+/* Studio boot splash palette: White bg, Red bracket, Blue bracket, Black text */
+static const unsigned char palette_splash[16] = {
+    0x30, 0x16, 0x12, 0x0F,
+    0x30, 0x16, 0x12, 0x0F,
+    0x30, 0x16, 0x12, 0x0F,
+    0x30, 0x16, 0x12, 0x0F
+};
 
 /* Background Palettes
  * BG Pal 0: Text & Apotris Cyan Frame (Black, DkGray shadow, Cyan, White)
@@ -881,24 +895,53 @@ static void draw_garb_meter_off(unsigned char gx, unsigned char gy) {
     put_off(gx, (unsigned char)(gy + H - 1), TILE_BAR_EB);
 }
 
+static void setup_splash_screen(void) {
+    unsigned char r;
+    set_vram_update(NULL);
+    oam_clear();
+    ppu_off();
+
+    pal_bg(palette_splash);
+    pal_spr(palette_splash);
+    pal_bright(0);
+
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 32 * 30);
+
+    attr_clear(0);
+    attr_flush_off();
+
+    for (r = 0; r < SPLASH_LOGO_H; r++) {
+        vram_adr(nt_addr(SPLASH_LOGO_X, (unsigned char)(SPLASH_LOGO_Y + r)));
+        vram_write(&splash_logo_map[r * SPLASH_LOGO_W], SPLASH_LOGO_W);
+    }
+
+    ppu_on_all();
+    splash_timer = 0;
+}
+
 static void setup_menu_screen(void) {
     unsigned char x;
     set_vram_update(NULL);
     oam_clear();
     ppu_off();
 
+    pal_bg(palette_bg);
+    pal_spr(palette_spr);
+    pal_bright(4);
+
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
     attr_rect(6, 2, 20, 4, 3);
-    attr_rect(8, 10, 18, 6, 0);
-    attr_rect(4, 18, 24, 6, 1);
-    attr_rect(4, 25, 24, 4, 2);
+    attr_rect(8, 10, 18, 8, 0);
+    attr_rect(4, 20, 24, 4, 1);
+    attr_rect(4, 25, 24, 2, 2);
     attr_flush_off();
 
     text_off(9, 3, "EVERBLOCKS DUO");
-    text_off(8, 5, "APOTRIS NES PORT");
+    text_off(10, 5, "NES  EDITION");
 
     vram_adr(nt_addr(6, 7));
     for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
@@ -906,19 +949,62 @@ static void setup_menu_screen(void) {
     text_off(10, 10, "  1P MARATHON");
     text_off(10, 12, "  2P VERSUS");
     text_off(10, 14, "  LEVEL:  01");
+    text_off(10, 16, "  CREDITS");
 
-    vram_adr(nt_addr(4, 17));
+    vram_adr(nt_addr(4, 18));
     for (x = 0; x < 24; x++) vram_put(TILE_DIVIDER);
 
-    text_off(5, 19, "L/R:MOVE   DN:SOFT");
-    text_off(5, 20, "UP:DROP    A/B:ROT");
-    text_off(5, 21, "SEL:HOLD  STA:PAUSE");
+    text_off(5, 20, "L/R:MOVE   DN:SOFT");
+    text_off(5, 21, "UP:DROP    A/B:ROT");
+    text_off(5, 22, "SEL:HOLD  STA:PAUSE");
 
-    text_off(4, 25, "BASED ON APOTRIS AGPL3");
-    text_off(5, 26, "BY AKOUZOUKOS & TEAM");
+    text_off(5, 25, "GALLIA BELGICA SYSTEMS");
 
     ppu_on_all();
     menu_dirty = 1;
+}
+
+static void setup_credits_screen(void) {
+    unsigned char x;
+    set_vram_update(NULL);
+    oam_clear();
+    ppu_off();
+
+    pal_bg(palette_bg);
+    pal_spr(palette_spr);
+    pal_bright(4);
+
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 32 * 30);
+
+    attr_clear(0);
+    attr_rect(6, 2, 20, 4, 3);
+    attr_rect(4, 6, 24, 4, 0);
+    attr_rect(2, 10, 28, 8, 2);
+    attr_rect(4, 18, 24, 4, 1);
+    attr_rect(6, 24, 20, 4, 3);
+    attr_flush_off();
+
+    text_off(12, 3, "CREDITS");
+
+    vram_adr(nt_addr(6, 5));
+    for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
+
+    text_off(9, 7, "EVERBLOCKS DUO");
+    text_off(5, 8, "GALLIA BELGICA SYSTEMS");
+
+    text_off(8, 11, "BASED ON APOTRIS");
+    text_off(4, 12, "BY AKOUZOUKOS & CONTRIBS");
+    text_off(10, 13, "APOTRIS.COM");
+    text_off(4, 15, "GAMEPLAY, FONT & SPRITES");
+    text_off(4, 16, "PORTED UNDER GNU AGPL V3");
+
+    text_off(5, 19, "NESLIB BY SHIRU / CLBR");
+    text_off(9, 20, "(ZLIB LICENSE)");
+
+    text_off(8, 25, "PRESS ANY BUTTON");
+
+    ppu_on_all();
 }
 
 static void setup_solo_screen(void) {
@@ -1201,6 +1287,7 @@ static void update_menu_vbuf(void) {
     vbuf_str(10, 10, (menu_choice == 0) ? ">" : " ", 1);
     vbuf_str(10, 12, (menu_choice == 1) ? ">" : " ", 1);
     vbuf_str(10, 14, (menu_choice == 2) ? ">" : " ", 1);
+    vbuf_str(10, 16, (menu_choice == 3) ? ">" : " ", 1);
     fmt_u16(start_level, lvl_str, 2);
     vbuf_str(20, 14, lvl_str, 2);
     menu_dirty = 0;
@@ -1217,7 +1304,8 @@ void main(void) {
 
     wins1 = 0;
     wins2 = 0;
-    setup_menu_screen();
+    mode = MODE_SPLASH;
+    setup_splash_screen();
 
     while (1) {
         ppu_wait_nmi();
@@ -1231,14 +1319,35 @@ void main(void) {
         pad1 = pad_poll(0);
         pad2 = pad_poll(1);
 
-        if (mode == MODE_MENU) {
+        if (mode == MODE_SPLASH) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
+            splash_timer++;
+
+            /* Smooth fade-in (frames 1..16), chime at frame 16, fade-out (134..150) */
+            if (splash_timer <= 16) {
+                pal_bright((unsigned char)(splash_timer >> 2));
+                if (splash_timer == 16) sfx_trigger(SFX_BOOT);
+            } else if (splash_timer >= (SPLASH_FRAMES - 16)) {
+                unsigned char rem = (unsigned char)(SPLASH_FRAMES - splash_timer);
+                pal_bright((unsigned char)(rem >> 2));
+            } else {
+                pal_bright(4);
+            }
+
+            if (splash_timer >= SPLASH_FRAMES ||
+                (splash_timer > 12 && ((pr1 & (PAD_START | PAD_A)) || (pr2 & (PAD_START | PAD_A))))) {
+                mode = MODE_MENU;
+                setup_menu_screen();
+            }
+        } else if (mode == MODE_MENU) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
             if (pr1 & PAD_UP) {
-                menu_choice = (menu_choice == 0) ? 2 : (unsigned char)(menu_choice - 1);
+                menu_choice = (menu_choice == 0) ? 3 : (unsigned char)(menu_choice - 1);
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & PAD_DOWN) {
-                menu_choice = (menu_choice == 2) ? 0 : (unsigned char)(menu_choice + 1);
+                menu_choice = (menu_choice == 3) ? 0 : (unsigned char)(menu_choice + 1);
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);
             } else if (menu_choice == 2 && (pr1 & PAD_LEFT)) {
@@ -1248,14 +1357,27 @@ void main(void) {
             } else if (pr1 & (PAD_START | PAD_A)) {
                 if (menu_choice == 0) start_game(0);
                 else if (menu_choice == 1) start_game(1);
-                else {
+                else if (menu_choice == 2) {
                     start_level = (start_level >= 15) ? 1 : (unsigned char)(start_level + 1);
                     menu_dirty = 1;
+                    sfx_trigger(SFX_MENU);
+                } else {
+                    mode = MODE_CREDITS;
+                    setup_credits_screen();
                     sfx_trigger(SFX_MENU);
                 }
             }
             if (mode == MODE_MENU) {
                 update_menu_vbuf();
+            }
+        } else if (mode == MODE_CREDITS) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
+            if ((pr1 & (PAD_START | PAD_A | PAD_B | PAD_SELECT)) ||
+                (pr2 & (PAD_START | PAD_A | PAD_B | PAD_SELECT))) {
+                mode = MODE_MENU;
+                setup_menu_screen();
+                sfx_trigger(SFX_MENU);
             }
         } else if (mode == MODE_SOLO || mode == MODE_VERSUS) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);

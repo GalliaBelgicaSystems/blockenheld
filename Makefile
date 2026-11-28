@@ -8,10 +8,10 @@ OBJ = src/main.o crt0.o
 
 all: $(OUT)
 
-$(CHR): tools/convert_apotris_chr.py
+$(CHR) src/splash_logo_map.h: tools/convert_apotris_chr.py assets/gallia_belgica_systems.png
 	python3 tools/convert_apotris_chr.py
 
-src/main.o: src/main.c src/apotris_port.h src/sfx.h neslib.h
+src/main.o: src/main.c src/apotris_port.h src/sfx.h src/splash_logo_map.h neslib.h
 	$(CC) -c $(CFLAGS) src/main.c -o $@
 
 crt0.o: crt0.s $(CHR) neslib.sinc display.sinc famitone2.sinc
