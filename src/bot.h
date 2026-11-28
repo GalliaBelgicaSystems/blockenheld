@@ -53,24 +53,25 @@ static unsigned char bot_max_rots(unsigned char type) {
 /* Scan 5 rows of p->grid per frame (~650 cycles/frame instead of a 1-frame spike!). */
 static unsigned char bot_scan_step(Player *p) {
     unsigned char r, end_r, x, cnt;
-    unsigned char *gp;
 
     if (bot_scan_row == 0) {
         for (x = 0; x < W; x++) bot_top_y[x] = H;
     }
-    end_r = (unsigned char)(bot_scan_row + 5);
+    end_r = (unsigned char)(bot_scan_row + 4);
     if (end_r > H) end_r = H;
-    gp = &p->grid[row_off[bot_scan_row]];
-
-    for (r = bot_scan_row; r < end_r; r++) {
-        cnt = 0;
-        for (x = 0; x < W; x++) {
-            if (*gp++) {
-                cnt++;
-                if (r < bot_top_y[x]) bot_top_y[x] = r;
+    zp_grid = &p->grid[row_off[bot_scan_row]];
+    {
+        unsigned char idx = 0;
+        for (r = bot_scan_row; r < end_r; r++) {
+            cnt = 0;
+            for (x = 0; x < W; x++) {
+                if (zp_grid[idx++]) {
+                    cnt++;
+                    if (r < bot_top_y[x]) bot_top_y[x] = r;
+                }
             }
+            bot_row_cnt[r] = cnt;
         }
-        bot_row_cnt[r] = cnt;
     }
     bot_scan_row = end_r;
     return (bot_scan_row >= H) ? 1 : 0;
@@ -153,15 +154,15 @@ static signed int bot_eval_fast(unsigned char type, unsigned char rot, signed ch
         bump = (unsigned char)(bump + (unsigned char)d);
     }
 
-    /* Heuristic score (higher is better) */
-    sc = (signed int)gy * 6;
+    /* Heuristic score (multiply-free 6502 shifts/adds, higher is better) */
+    sc = (signed int)(((signed int)gy << 2) + ((signed int)gy << 1)); /* gy * 6 */
     if (clears == 1) sc += 22;
     else if (clears == 2) sc += 58;
     else if (clears == 3) sc += 105;
     else if (clears >= 4) sc += 200;
 
-    sc -= (signed int)holes * 18;
-    sc -= (signed int)bump * 3;
+    sc -= (signed int)(((signed int)holes << 4) + ((signed int)holes << 1)); /* holes * 18 */
+    sc -= (signed int)(((signed int)bump << 1) + (signed int)bump);          /* bump * 3 */
 
     if (bot_level == BOT_EASY) {
         sc += (signed int)((signed char)(rnd8(24)) - 12);
@@ -185,6 +186,7 @@ static unsigned char bot_get_pad(Player *p) {
         bot_best_x = p->x;
         bot_best_score = -31000;
         bot_move_tick = 0;
+        return 0;
     }
 
     /* Incremental board scan: 5 rows/frame over 4 frames (~650 cycles/frame!) */

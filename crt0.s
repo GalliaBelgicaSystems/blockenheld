@@ -11,10 +11,10 @@ FT_SFX_STREAMS			= 4		;number of sound effects played at once, 1..4
 
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _fast_oam4,_fast_ghost_drop
+	.export _fast_oam4,_fast_ghost_drop,_fast_flush_row,_fast_collision,_fast_lock_and_scan
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
-	.import _shape_x_flat,_shape_y_flat,_row_off
-	.importzp _oam_id,_zp_fo_wx,_zp_fo_wy,_zp_fo_px,_zp_fo_py,_zp_fo_tile,_zp_fo_pal,_zp_fo_off,_zp_grid
+	.import _shape_x_flat,_shape_y_flat,_row_off,_cell_to_tile,_vram_buf,_vram_len,_zp_clear_rows
+	.importzp _oam_id,_zp_fo_wx,_zp_fo_wy,_zp_fo_px,_zp_fo_py,_zp_fo_tile,_zp_fo_pal,_zp_fo_off,_zp_grid,_zp_dirty,_zp_vhi,_zp_vlo
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -341,6 +341,154 @@ _fast_ghost_drop:
 	inc <_zp_fo_py
 	jmp @step
 @done:
+	rts
+
+; ---------------------------------------------------------------------------
+; void __fastcall__ fast_flush_row(void);
+; Emits a 10-tile horizontal well row directly into _vram_buf (~316 cycles!).
+; Inputs: _zp_grid = &p->grid[row_off[r]], _zp_vhi = MSB|NT_UPD_HORZ, _zp_vlo = LSB.
+; Updates _vram_len += 13.
+; ---------------------------------------------------------------------------
+_fast_flush_row:
+	ldx _vram_len
+	lda <_zp_vhi
+	sta _vram_buf,x
+	inx
+	lda <_zp_vlo
+	sta _vram_buf,x
+	inx
+	lda #10
+	sta _vram_buf,x
+	inx
+	ldy #0
+@rloop:
+	lda (_zp_grid),y
+	sty <TEMP
+	tay
+	lda _cell_to_tile,y
+	sta _vram_buf,x
+	inx
+	ldy <TEMP
+	iny
+	cpy #10
+	bne @rloop
+	stx _vram_len
+	rts
+
+; ---------------------------------------------------------------------------
+; unsigned char __fastcall__ fast_collision(void);
+; Checks 4 tetromino cells against well bounds and _zp_grid (~110 cycles!).
+; Inputs in ZP: _zp_grid (ptr), _zp_fo_px, _zp_fo_py, _zp_fo_off.
+; Returns: A = 1 (collision) or 0 (clear), X = 0.
+; ---------------------------------------------------------------------------
+_fast_collision:
+	ldx <_zp_fo_off
+	lda #4
+	sta <TEMP
+@cloop:
+	clc
+	lda _shape_x_flat,x
+	adc <_zp_fo_px
+	cmp #10
+	bcs @hit              ; cx < 0 (unsigned >= 10) or cx >= 10
+	sta <TEMP+1           ; save cx
+	clc
+	lda _shape_y_flat,x
+	adc <_zp_fo_py
+	bmi @ok               ; cy < 0 (above top of well -> empty)
+	cmp #20
+	bcs @hit              ; cy >= 20 -> hit floor
+	tay
+	lda _row_off,y
+	clc
+	adc <TEMP+1           ; row_off[cy] + cx
+	tay
+	lda (_zp_grid),y
+	bne @hit              ; cell != EMPTY
+@ok:
+	inx
+	dec <TEMP
+	bne @cloop
+	lda #0
+	tax
+	rts
+@hit:
+	lda #1
+	ldx #0
+	rts
+
+; ---------------------------------------------------------------------------
+; unsigned char __fastcall__ fast_lock_and_scan(void);
+; Places 4 tetromino cells into _zp_grid, sets _zp_dirty[py]=1, scans
+; min_y..max_y for full rows into _zp_clear_rows[0..3].
+; Returns: A = cleared count (0..4), or 0xFF if any cell has py < 0 (topout).
+; ---------------------------------------------------------------------------
+_fast_lock_and_scan:
+	lda #19
+	sta <TEMP             ; TEMP+0 = min_y
+	lda #0
+	sta <TEMP+1           ; TEMP+1 = max_y
+	sta <TEMP+4           ; TEMP+4 = cleared
+	ldx <_zp_fo_off
+	lda #4
+	sta <TEMP+5           ; loop count = 4
+@place:
+	clc
+	lda _shape_y_flat,x
+	adc <_zp_fo_py
+	bmi @topout           ; py < 0 -> top-out
+	cmp <TEMP
+	bcs @no_min
+	sta <TEMP             ; min_y = py
+@no_min:
+	cmp <TEMP+1
+	bcc @no_max
+	sta <TEMP+1           ; max_y = py
+@no_max:
+	tay
+	lda #1
+	sta (_zp_dirty),y     ; dirty_row[py] = 1
+	clc
+	lda _shape_x_flat,x
+	adc <_zp_fo_px
+	clc
+	adc _row_off,y        ; row_off[py] + px
+	tay
+	lda <_zp_fo_tile      ; cell = type + 1
+	sta (_zp_grid),y
+	inx
+	dec <TEMP+5
+	bne @place
+
+	; Scan touched rows y = min_y .. max_y for full rows
+	ldx <TEMP             ; X = y = min_y
+@row_loop:
+	ldy _row_off,x
+	lda #10
+	sta <TEMP+5
+@col_loop:
+	lda (_zp_grid),y
+	beq @not_full
+	iny
+	dec <TEMP+5
+	bne @col_loop
+	; Row X is full
+	ldy <TEMP+4
+	txa
+	sta _zp_clear_rows,y
+	inc <TEMP+4
+@not_full:
+	cpx <TEMP+1
+	beq @ldone
+	inx
+	jmp @row_loop
+@ldone:
+	lda <TEMP+4
+	ldx #0
+	rts
+@topout:
+	lda #$FF
+	ldx #0
 	rts
 
 .segment "RODATA"

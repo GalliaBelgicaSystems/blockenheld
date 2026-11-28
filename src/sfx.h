@@ -2,16 +2,17 @@
  * EverBlocks Duo (Apotris NES Port) — NES 2A03 APU SFX + Chiptune BGM driver.
  * License: GNU AGPL v3 (see ../LICENSE).
  *
- * Channel allocation (zero conflict between SFX and BGM):
- *   - Pulse 1 ($4000..$4003) + Noise ($400C..$400F): Crisp SFX
+ * Channel allocation:
+ *   - Pulse 1 ($4000..$4003) + Noise ($400C..$400F): Crisp SFX; plays BGM
+ *     harmony (CH3) when SFX is idle and ducks cleanly during SFX.
  *   - Pulse 2 ($4004..$4007): Lead square-wave chiptune melody
- *   - Triangle ($4008..$400B): Punchy octave bassline (1 octave below period)
+ *   - Triangle ($4008..$400B): Punchy staccato bassline (1 octave below Pulse)
  *
  * BGM tracks:
- *   - BGM_TYPE_A: Classic Game Boy-inspired chiptune arrangement of Korobeiniki
- *                 (1861 traditional folk melody, public domain).
- *   - BGM_TYPE_B: Original upbeat retro NES/GB arcade chiptune.
- *   - BGM_OFF:    Music off (SFX remain active).
+ *   - BGM_TYPE_A ("BATTLE"): 3-channel NES 2A03 port of "Battle BGM.uge"
+ *                            by Jonas Bryan (from Kaartenheld).
+ *   - BGM_TYPE_B ("ARCADE"): Original upbeat retro NES/GB arcade chiptune.
+ *   - BGM_OFF:               Music off (SFX remain active).
  */
 #ifndef SFX_H
 #define SFX_H
@@ -55,100 +56,135 @@
 #define BGM_TYPE_B   1
 #define BGM_OFF      2
 
-/* Note indices into NTSC 2A03 period table (0 = rest, 255 = sustain) */
+/* Unified NTSC 2A03 chromatic note indices (F3..A5; Triangle sounds 1 oct lower) */
 #define N_REST 0
-#define N_A3   1
-#define N_B3   2
-#define N_C4   3
-#define N_D4   4
-#define N_E4   5
-#define N_F4   6
-#define N_Fs4  7
-#define N_G4   8
-#define N_Gs4  9
-#define N_A4   10
-#define N_Bb4  11
-#define N_B4   12
-#define N_C5   13
-#define N_Cs5  14
-#define N_D5   15
-#define N_E5   16
-#define N_F5   17
-#define N_G5   18
-#define N_Gs5  19
-#define N_A5   20
+#define N_F3   1
+#define N_Fs3  2
+#define N_G3   3
+#define N_Gs3  4
+#define N_A3   5
+#define N_Bb3  6
+#define N_B3   7
+#define N_C4   8
+#define N_Cs4  9
+#define N_D4   10
+#define N_Ds4  11
+#define N_E4   12
+#define N_F4   13
+#define N_Fs4  14
+#define N_G4   15
+#define N_Gs4  16
+#define N_A4   17
+#define N_Bb4  18
+#define N_B4   19
+#define N_C5   20
+#define N_Cs5  21
+#define N_D5   22
+#define N_Ds5  23
+#define N_E5   24
+#define N_F5   25
+#define N_Fs5  26
+#define N_G5   27
+#define N_Gs5  28
+#define N_A5   29
 #define N_HOLD 255
 
-static const unsigned int note_period[21] = {
-    0,
-    0x1FB, /* A3  220.0 Hz */
-    0x1C4, /* B3  246.9 Hz */
-    0x1AB, /* C4  261.6 Hz */
-    0x17C, /* D4  293.7 Hz */
-    0x152, /* E4  329.6 Hz */
-    0x13F, /* F4  349.2 Hz */
-    0x12D, /* F#4 370.0 Hz */
-    0x11C, /* G4  392.0 Hz */
-    0x10C, /* G#4 415.3 Hz */
-    0x0FD, /* A4  440.0 Hz */
-    0x0EF, /* Bb4 466.2 Hz */
-    0x0E1, /* B4  493.9 Hz */
-    0x0D5, /* C5  523.3 Hz */
-    0x0C9, /* C#5 554.4 Hz */
-    0x0BD, /* D5  587.3 Hz */
-    0x0A9, /* E5  659.3 Hz */
-    0x09F, /* F5  698.5 Hz */
-    0x08E, /* G5  784.0 Hz */
-    0x086, /* G#5 830.6 Hz */
-    0x07E  /* A5  880.0 Hz */
+static const unsigned char note_per_lo[30] = {
+    0x00, 0x80, 0x5C, 0x3A, 0x1A, 0xFB, 0xDF, 0xC4,
+    0xAB, 0x93, 0x7C, 0x67, 0x52, 0x3F, 0x2D, 0x1C,
+    0x0C, 0xFD, 0xEF, 0xE1, 0xD5, 0xC9, 0xBD, 0xB3,
+    0xA9, 0x9F, 0x96, 0x8E, 0x86, 0x7E
+};
+static const unsigned char note_per_hi[30] = {
+    0x00, 0x02, 0x02, 0x02, 0x02, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 };
 
-/* BGM TYPE-A: Classic Korobeiniki (1861 folk tune, public domain), 128 eighth-note steps */
-#define BGM_A_LEN 128
-static const unsigned char bgm_a_lead[BGM_A_LEN] = {
-    /* Phrase A (bars 1-4) */
-    N_E5, N_HOLD, N_B4, N_C5,   N_D5, N_HOLD, N_C5, N_B4,
-    N_A4, N_HOLD, N_A4, N_C5,   N_E5, N_HOLD, N_D5, N_C5,
-    N_B4, N_HOLD, N_HOLD, N_C5, N_D5, N_HOLD, N_E5, N_HOLD,
-    N_C5, N_HOLD, N_A4, N_HOLD, N_A4, N_HOLD, N_REST, N_REST,
-    /* Phrase B (bars 5-8) */
-    N_REST, N_D5, N_HOLD, N_F5, N_A5, N_HOLD, N_G5, N_F5,
-    N_E5, N_HOLD, N_HOLD, N_C5, N_E5, N_HOLD, N_D5, N_C5,
-    N_B4, N_HOLD, N_B4, N_C5,   N_D5, N_HOLD, N_E5, N_HOLD,
-    N_C5, N_HOLD, N_A4, N_HOLD, N_A4, N_HOLD, N_REST, N_REST,
-    /* Bridge 1 (bars 9-12) */
-    N_E5, N_HOLD, N_HOLD, N_HOLD, N_C5, N_HOLD, N_HOLD, N_HOLD,
-    N_D5, N_HOLD, N_HOLD, N_HOLD, N_B4, N_HOLD, N_HOLD, N_HOLD,
-    N_C5, N_HOLD, N_HOLD, N_HOLD, N_A4, N_HOLD, N_HOLD, N_HOLD,
-    N_Gs4, N_HOLD, N_HOLD, N_HOLD, N_B4, N_HOLD, N_REST, N_REST,
-    /* Bridge 2 (bars 13-16) */
-    N_E5, N_HOLD, N_HOLD, N_HOLD, N_C5, N_HOLD, N_HOLD, N_HOLD,
-    N_D5, N_HOLD, N_HOLD, N_HOLD, N_B4, N_HOLD, N_HOLD, N_HOLD,
-    N_C5, N_HOLD, N_E5, N_HOLD,   N_A5, N_HOLD, N_HOLD, N_HOLD,
-    N_Gs5, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_REST, N_REST
+/*
+ * BGM TYPE-A: "Battle BGM.uge" by Jonas Bryan (ported from Game Boy hUGETracker).
+ * 7 orders x 32 steps (224 steps total, ~35.5 s loop at ~160 BPM).
+ */
+#define BTL_ORDERS 7
+
+static const unsigned char bgm_btl_ord1[BTL_ORDERS] = { 0, 1, 1, 1, 2, 3, 4 };
+static const unsigned char bgm_btl_ord2[BTL_ORDERS] = { 0, 1, 1, 2, 3, 4, 5 };
+static const unsigned char bgm_btl_ord3[BTL_ORDERS] = { 0, 1, 2, 2, 3, 4, 5 };
+
+/* CH1 Bass (Triangle): 5 unique patterns x 16 entries (each plays 2 staccato steps) */
+static const unsigned char bgm_btl_ch1[80] = {
+    /* 0 (P0) */
+    N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3,
+    N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3,
+    /* 1 (P4) */
+    N_Cs4, N_Cs4, N_Cs4, N_Cs4, N_Gs3, N_Gs3, N_C4,  N_C4,
+    N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3, N_Bb3,
+    /* 2 (P16) */
+    N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3,
+    N_Gs3, N_Gs3, N_Bb3, N_Bb3, N_Gs3, N_Gs3, N_Bb3, N_Bb3,
+    /* 3 (P20) */
+    N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3,
+    N_Gs3, N_Gs3, N_Bb3, N_Bb3, N_Gs3, N_Bb3, N_Gs3, N_Bb3,
+    /* 4 (P24) */
+    N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3, N_Fs3,
+    N_Gs3, N_Gs3, N_Bb3, N_Bb3, N_F3,  N_F3,  N_Gs3, N_Bb3
 };
 
-static const unsigned char bgm_a_bass[BGM_A_LEN] = {
-    /* Driving Game Boy-style octave bass (1 step per 8th note) */
-    N_E4, N_E5, N_E4, N_E5,   N_E4, N_E5, N_E4, N_E5,
-    N_A3, N_A4, N_A3, N_A4,   N_A3, N_A4, N_A3, N_A4,
-    N_Gs4, N_E4, N_Gs4, N_E4, N_Gs4, N_E4, N_Gs4, N_E4,
-    N_A3, N_E4, N_A4, N_E4,   N_A3, N_B3, N_C4, N_E4,
+/* CH2 Lead (Pulse 2): 6 unique patterns x 32 steps */
+static const unsigned char bgm_btl_ch2[192] = {
+    /* 0 (P1) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_D4,   N_HOLD, N_D4,   N_Ds4,  N_F4,   N_D4,
+    N_HOLD, N_HOLD, N_D4,   N_HOLD, N_D4,   N_Ds4,  N_F4,   N_Gs4,
+    /* 1 (P5) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_Ds4,  N_HOLD, N_HOLD, N_HOLD,
+    N_F4,   N_HOLD, N_HOLD, N_HOLD, N_Gs3,  N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_D4,   N_HOLD, N_D4,   N_Ds4,  N_F4,   N_D4,
+    N_HOLD, N_HOLD, N_D4,   N_HOLD, N_D4,   N_Ds4,  N_F4,   N_Gs4,
+    /* 2 (P13) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_Ds4,  N_HOLD, N_HOLD, N_HOLD,
+    N_F4,   N_HOLD, N_HOLD, N_HOLD, N_Gs3,  N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_D4,   N_HOLD, N_D4,   N_Ds4,  N_F4,   N_D4,
+    N_HOLD, N_HOLD, N_D4,   N_HOLD, N_Bb3,  N_Cs4,  N_Gs3,  N_Bb3,
+    /* 3 (P17) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_Cs4,  N_HOLD, N_HOLD, N_HOLD, N_C4,   N_HOLD, N_HOLD, N_HOLD,
+    N_Gs3,  N_HOLD, N_HOLD, N_HOLD, N_F3,   N_HOLD, N_Bb3,  N_HOLD,
+    /* 4 (P21) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_Cs4,  N_HOLD, N_HOLD, N_HOLD, N_Bb3,  N_HOLD, N_HOLD, N_HOLD,
+    N_Cs4,  N_HOLD, N_HOLD, N_HOLD, N_F4,   N_HOLD, N_Bb3,  N_HOLD,
+    /* 5 (P25) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_Cs4,  N_HOLD, N_HOLD, N_HOLD, N_Bb3,  N_HOLD, N_HOLD, N_HOLD,
+    N_Ds4,  N_HOLD, N_HOLD, N_HOLD, N_Ds4,  N_HOLD, N_D4,   N_HOLD
+};
 
-    N_D4, N_A4, N_D4, N_A4,   N_D4, N_A4, N_D4, N_A4,
-    N_C4, N_A4, N_C4, N_A4,   N_C4, N_A4, N_C4, N_A4,
-    N_B3, N_E4, N_Gs4, N_E4,  N_B3, N_E4, N_Gs4, N_E4,
-    N_A3, N_E4, N_A4, N_E4,   N_A3, N_E4, N_A3, N_REST,
-
-    N_E4, N_B3, N_E4, N_B3,   N_C4, N_A3, N_C4, N_A3,
-    N_D4, N_B3, N_D4, N_B3,   N_Gs4, N_E4, N_Gs4, N_E4,
-    N_C4, N_A3, N_C4, N_A3,   N_A3, N_E4, N_A3, N_E4,
-    N_Gs4, N_E4, N_Gs4, N_E4, N_B3, N_E4, N_Gs4, N_E4,
-
-    N_E4, N_B3, N_E4, N_B3,   N_C4, N_A3, N_C4, N_A3,
-    N_D4, N_B3, N_D4, N_B3,   N_Gs4, N_E4, N_Gs4, N_E4,
-    N_A3, N_E4, N_C4, N_E4,   N_A3, N_E4, N_A4, N_E4,
-    N_Gs4, N_E4, N_Gs4, N_E4, N_Gs4, N_E4, N_B3, N_REST
+/* CH3 Harmony (Pulse 1 when SFX idle): 6 unique patterns x 16 entries (even steps) */
+static const unsigned char bgm_btl_ch3[96] = {
+    /* 0 (P2) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    /* 1 (P6) */
+    N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD, N_HOLD,
+    N_F4,   N_HOLD, N_F4,   N_HOLD, N_F4,   N_HOLD, N_F4,   N_HOLD,
+    /* 2 (P10) */
+    N_Gs4,  N_HOLD, N_Gs4,  N_HOLD, N_Ds4,  N_HOLD, N_C4,   N_HOLD,
+    N_F4,   N_HOLD, N_F4,   N_HOLD, N_F4,   N_HOLD, N_F4,   N_HOLD,
+    /* 3 (P18) */
+    N_Fs3,  N_HOLD, N_Fs3,  N_HOLD, N_Fs3,  N_HOLD, N_Fs3,  N_HOLD,
+    N_Gs3,  N_HOLD, N_Gs3,  N_HOLD, N_Bb3,  N_HOLD, N_Bb3,  N_Fs3,
+    /* 4 (P22) */
+    N_Fs3,  N_HOLD, N_Fs3,  N_HOLD, N_Fs3,  N_HOLD, N_Fs3,  N_HOLD,
+    N_Gs3,  N_HOLD, N_Gs3,  N_HOLD, N_Bb3,  N_HOLD, N_Cs4,  N_Fs3,
+    /* 5 (P26) */
+    N_Fs3,  N_HOLD, N_Fs3,  N_HOLD, N_Fs3,  N_HOLD, N_Fs3,  N_HOLD,
+    N_Gs3,  N_HOLD, N_Gs3,  N_HOLD, N_Gs3,  N_HOLD, N_Gs3,  N_Bb3
 };
 
 /* BGM TYPE-B: Original lively NES/GB arcade chiptune in D minor, 64 eighth-note steps */
@@ -182,9 +218,11 @@ static unsigned char sfx_tick = 0;
 
 static unsigned char bgm_track = BGM_TYPE_A;
 static unsigned char bgm_playing = 0;
+static unsigned char bgm_order = 0;
 static unsigned char bgm_step = 0;
 static unsigned char bgm_tick = 0;
 static unsigned char bgm_lead_env = 0;
+static unsigned char bgm_harm_env = 0;
 
 static void sfx_init(void) {
     APU_STATUS = 0x0F; /* Enable Pulse 1, Pulse 2, Triangle, Noise */
@@ -195,14 +233,22 @@ static void sfx_init(void) {
     sfx_id = 0;
     sfx_tick = 0;
     bgm_playing = 0;
+    bgm_order = 0;
     bgm_step = 0;
     bgm_tick = 0;
+    bgm_lead_env = 0;
+    bgm_harm_env = 0;
 }
 
 static void bgm_stop(void) {
     bgm_playing = 0;
     APU_SQ2_VOL = 0x30;
     APU_TRI_CTRL = 0x00;
+    if (bgm_harm_env != 0 && sfx_id == 0) {
+        APU_SQ1_VOL = 0x30;
+    }
+    bgm_lead_env = 0;
+    bgm_harm_env = 0;
 }
 
 static void bgm_start(unsigned char track) {
@@ -212,9 +258,11 @@ static void bgm_start(unsigned char track) {
         return;
     }
     bgm_playing = 1;
+    bgm_order = 0;
     bgm_step = 0;
     bgm_tick = 0;
     bgm_lead_env = 0;
+    bgm_harm_env = 0;
 }
 
 static void bgm_pause(unsigned char paused) {
@@ -223,6 +271,10 @@ static void bgm_pause(unsigned char paused) {
         bgm_playing = 0;
         APU_SQ2_VOL = 0x30;
         APU_TRI_CTRL = 0x00;
+        if (bgm_harm_env != 0 && sfx_id == 0) {
+            APU_SQ1_VOL = 0x30;
+            bgm_harm_env = 0;
+        }
     } else {
         bgm_playing = 1;
     }
@@ -233,6 +285,7 @@ static void sfx_trigger(unsigned char id) {
     if (sfx_id != 0 && id < sfx_id && id <= SFX_ROTATE) return;
     sfx_id = id;
     sfx_tick = 0;
+    bgm_harm_env = 0; /* Duck BGM CH3 harmony on Pulse 1 */
 }
 
 static void sfx_play_tone(unsigned char duty_vol, unsigned int period) {
@@ -243,55 +296,108 @@ static void sfx_play_tone(unsigned char duty_vol, unsigned int period) {
 }
 
 static void bgm_update(void) {
-    unsigned char lead, bass;
-    unsigned int per;
+    unsigned char lead, bass, harm, idx;
 
     if (!bgm_playing || bgm_track == BGM_OFF) return;
 
-    if (bgm_tick == 0) {
-        if (bgm_track == BGM_TYPE_A) {
-            lead = bgm_a_lead[bgm_step];
-            bass = bgm_a_bass[bgm_step];
+    if (bgm_track == BGM_TYPE_A) {
+        /* Battle BGM.uge (3 channels, 9.5 frames/step ≈ 64 Hz x 10 ticks) */
+        if (bgm_tick == 0) {
+            idx = (unsigned char)((bgm_btl_ord1[bgm_order] << 4) | (bgm_step >> 1));
+            bass = bgm_btl_ch1[idx];
+            APU_TRI_CTRL = 0xFF;
+            APU_TRI_LO = note_per_lo[bass];
+            APU_TRI_HI = (unsigned char)(note_per_hi[bass] | 0x08);
+
+            idx = (unsigned char)((bgm_btl_ord2[bgm_order] << 5) | bgm_step);
+            lead = bgm_btl_ch2[idx];
+            if (lead != N_HOLD) {
+                APU_SQ2_VOL = 0x77; /* 25% duty, vol 7 */
+                APU_SQ2_SWEEP = 0x08;
+                APU_SQ2_LO = note_per_lo[lead];
+                APU_SQ2_HI = (unsigned char)(note_per_hi[lead] | 0x08);
+                bgm_lead_env = 30;
+            }
+
+            if ((bgm_step & 1) == 0 && sfx_id == 0) {
+                idx = (unsigned char)((bgm_btl_ord3[bgm_order] << 4) | (bgm_step >> 1));
+                harm = bgm_btl_ch3[idx];
+                if (harm != N_HOLD) {
+                    APU_SQ1_VOL = 0xB5; /* 50% duty, vol 5 */
+                    APU_SQ1_SWEEP = 0x08;
+                    APU_SQ1_LO = note_per_lo[harm];
+                    APU_SQ1_HI = (unsigned char)(note_per_hi[harm] | 0x08);
+                    bgm_harm_env = 34;
+                }
+            }
+
             bgm_step++;
-            if (bgm_step >= BGM_A_LEN) bgm_step = 0;
-        } else {
-            lead = bgm_b_lead[bgm_step];
-            bass = bgm_b_bass[bgm_step];
-            bgm_step++;
-            if (bgm_step >= BGM_B_LEN) bgm_step = 0;
+            if (bgm_step >= 32) {
+                bgm_step = 0;
+                bgm_order++;
+                if (bgm_order >= BTL_ORDERS) bgm_order = 0;
+            }
+        } else if (bgm_tick == 5) {
+            /* Crisp staccato bass cutoff matching GB NR11 length=48 */
+            APU_TRI_CTRL = 0x00;
         }
 
-        /* Pulse 2 lead note (25% duty, crisp Game Boy square feel) */
+        if (bgm_lead_env != 0) {
+            bgm_lead_env--;
+            if (bgm_lead_env == 12) APU_SQ2_VOL = 0x75;
+            else if (bgm_lead_env == 6) APU_SQ2_VOL = 0x73;
+            else if (bgm_lead_env == 0) APU_SQ2_VOL = 0x30;
+        }
+        if (bgm_harm_env != 0) {
+            if (sfx_id != 0) {
+                bgm_harm_env = 0;
+            } else {
+                bgm_harm_env--;
+                if (bgm_harm_env == 14) APU_SQ1_VOL = 0xB3;
+                else if (bgm_harm_env == 6) APU_SQ1_VOL = 0xB2;
+                else if (bgm_harm_env == 0) APU_SQ1_VOL = 0x30;
+            }
+        }
+
+        bgm_tick++;
+        if (bgm_tick >= ((bgm_step & 1) ? 10 : 9)) {
+            bgm_tick = 0;
+        }
+        return;
+    }
+
+    /* BGM TYPE-B ("ARCADE"): 8 frames per 8th note (~187 BPM) */
+    if (bgm_tick == 0) {
+        lead = bgm_b_lead[bgm_step];
+        bass = bgm_b_bass[bgm_step];
+        bgm_step++;
+        if (bgm_step >= BGM_B_LEN) bgm_step = 0;
+
         if (lead == N_REST) {
             APU_SQ2_VOL = 0x30;
             bgm_lead_env = 0;
         } else if (lead != N_HOLD) {
-            per = note_period[lead];
-            APU_SQ2_VOL = 0x76; /* 25% duty, vol 6 */
+            APU_SQ2_VOL = 0x76;
             APU_SQ2_SWEEP = 0x08;
-            APU_SQ2_LO = (unsigned char)(per & 0xFF);
-            APU_SQ2_HI = (unsigned char)(((per >> 8) & 0x07) | 0x08);
+            APU_SQ2_LO = note_per_lo[lead];
+            APU_SQ2_HI = (unsigned char)(note_per_hi[lead] | 0x08);
             bgm_lead_env = 6;
         }
 
-        /* Triangle bass note */
         if (bass == N_REST) {
             APU_TRI_CTRL = 0x00;
         } else if (bass != N_HOLD) {
-            per = note_period[bass];
-            APU_TRI_CTRL = 0xFF; /* continuous linear counter */
-            APU_TRI_LO = (unsigned char)(per & 0xFF);
-            APU_TRI_HI = (unsigned char)(((per >> 8) & 0x07) | 0x08);
+            APU_TRI_CTRL = 0xFF;
+            APU_TRI_LO = note_per_lo[bass];
+            APU_TRI_HI = (unsigned char)(note_per_hi[bass] | 0x08);
         }
     } else if (bgm_tick == 6 && bgm_lead_env > 3) {
-        /* Gentle staccato/decay on Pulse 2 so repeated notes articulate cleanly */
         bgm_lead_env = 3;
         APU_SQ2_VOL = 0x73;
     }
 
     bgm_tick++;
-    /* 9 frames per 8th note (~166 BPM) for TYPE-A, 8 frames (~187 BPM) for TYPE-B */
-    if (bgm_tick >= ((bgm_track == BGM_TYPE_A) ? 9 : 8)) {
+    if (bgm_tick >= 8) {
         bgm_tick = 0;
     }
 }
