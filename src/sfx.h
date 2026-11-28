@@ -8,11 +8,12 @@
  *   - Pulse 2 ($4004..$4007): Lead square-wave chiptune melody
  *   - Triangle ($4008..$400B): Punchy staccato bassline (1 octave below Pulse)
  *
- * BGM tracks:
- *   - BGM_TYPE_A ("BATTLE"): 3-channel NES 2A03 port of "Battle BGM.uge"
- *                            by Jonas Bryan (from Kaartenheld).
- *   - BGM_TYPE_B ("ARCADE"): Original upbeat retro NES/GB arcade chiptune.
- *   - BGM_OFF:               Music off (SFX remain active).
+ * BGM tracks (both ported from Kaartenheld Game Boy .uge tracks by Jonas Bryan):
+ *   - BGM_TYPE_A ("BATTLE"):  3-channel NES 2A03 port of "Battle BGM.uge".
+ *   - BGM_TYPE_B ("OPENING"): 4-channel NES 2A03 port of "opening more.uge"
+ *                             (Pulse 2 lead, Pulse 1 counter-melody, Triangle
+ *                             bass swell, Noise hi-hat rhythm).
+ *   - BGM_OFF:                Music off (SFX remain active).
  */
 #ifndef SFX_H
 #define SFX_H
@@ -187,30 +188,25 @@ static const unsigned char bgm_btl_ch3[96] = {
     N_Gs3,  N_HOLD, N_Gs3,  N_HOLD, N_Gs3,  N_HOLD, N_Gs3,  N_Bb3
 };
 
-/* BGM TYPE-B: Original lively NES/GB arcade chiptune in D minor, 64 eighth-note steps */
-#define BGM_B_LEN 64
-static const unsigned char bgm_b_lead[BGM_B_LEN] = {
-    N_D5, N_A4, N_D5, N_E5,   N_F5, N_HOLD, N_E5, N_D5,
-    N_C5, N_G4, N_C5, N_D5,   N_E5, N_HOLD, N_D5, N_C5,
-    N_Bb4, N_F4, N_Bb4, N_C5, N_D5, N_HOLD, N_C5, N_Bb4,
-    N_A4, N_HOLD, N_Cs5, N_HOLD, N_E5, N_HOLD, N_REST, N_REST,
-
-    N_F5, N_HOLD, N_E5, N_D5, N_A5, N_HOLD, N_G5, N_F5,
-    N_E5, N_HOLD, N_D5, N_C5, N_G5, N_HOLD, N_F5, N_E5,
-    N_D5, N_E5, N_F5, N_D5,   N_E5, N_HOLD, N_Cs5, N_HOLD,
-    N_D5, N_HOLD, N_A4, N_HOLD, N_D5, N_HOLD, N_REST, N_REST
+/*
+ * BGM TYPE-B: "opening more.uge" by Jonas Bryan (ported from Game Boy hUGETracker).
+ * 2 orders x 32 steps = 64 steps at tempo 4 (8 ticks @ 64 Hz = 7.5 NTSC frames/step):
+ *   - CH1 (Pulse 2, 25% duty): 16 even-step pattern (P0 repeated across both orders)
+ *   - CH2 (Pulse 1, 50% duty, ducks for SFX): 32 even-step call-and-response (P1 + P5)
+ *   - CH3 (Triangle): bass swell on steps 54 (Bb2), 58 (F2), 62 (C3), cut at step 0
+ *   - CH4 (Noise, ducks for SFX): hi-hat ticks on even steps (except 0) + step 47 fill.
+ */
+static const unsigned char bgm_open_ch1[16] = {
+    N_G3,   N_C4,   N_HOLD, N_HOLD, N_D4,   N_E4,   N_HOLD, N_HOLD,
+    N_F4,   N_G4,   N_HOLD, N_E4,   N_HOLD, N_D4,   N_HOLD, N_C4
 };
-
-static const unsigned char bgm_b_bass[BGM_B_LEN] = {
-    N_D4, N_A4, N_D4, N_A4,   N_D4, N_A4, N_D4, N_A4,
-    N_C4, N_G4, N_C4, N_G4,   N_C4, N_G4, N_C4, N_G4,
-    N_Bb4, N_F4, N_Bb4, N_F4, N_Bb4, N_F4, N_Bb4, N_F4,
-    N_A3, N_E4, N_A4, N_E4,   N_A3, N_Cs5, N_E4, N_REST,
-
-    N_D4, N_A4, N_F4, N_A4,   N_D4, N_A4, N_F4, N_A4,
-    N_C4, N_G4, N_E4, N_G4,   N_C4, N_G4, N_E4, N_G4,
-    N_Bb4, N_F4, N_G4, N_D4,  N_A3, N_E4, N_A4, N_E4,
-    N_D4, N_A4, N_D4, N_A4,   N_D4, N_A4, N_D4, N_REST
+static const unsigned char bgm_open_ch2[32] = {
+    /* Order 0 (P1) */
+    N_HOLD, N_HOLD, N_G3,   N_C4,   N_HOLD, N_HOLD, N_G4,   N_E4,
+    N_HOLD, N_HOLD, N_Bb3,  N_HOLD, N_Bb3,  N_HOLD, N_Bb3,  N_C4,
+    /* Order 1 (P5) */
+    N_HOLD, N_HOLD, N_G3,   N_C4,   N_HOLD, N_HOLD, N_Ds4,  N_Bb3,
+    N_HOLD, N_HOLD, N_Bb3,  N_Ds4,  N_HOLD, N_D4,   N_HOLD, N_C4
 };
 
 static unsigned char sfx_id = 0;
@@ -223,6 +219,7 @@ static unsigned char bgm_step = 0;
 static unsigned char bgm_tick = 0;
 static unsigned char bgm_lead_env = 0;
 static unsigned char bgm_harm_env = 0;
+static unsigned char bgm_drum_env = 0;
 
 static void sfx_init(void) {
     APU_STATUS = 0x0F; /* Enable Pulse 1, Pulse 2, Triangle, Noise */
@@ -238,6 +235,7 @@ static void sfx_init(void) {
     bgm_tick = 0;
     bgm_lead_env = 0;
     bgm_harm_env = 0;
+    bgm_drum_env = 0;
 }
 
 static void bgm_stop(void) {
@@ -247,8 +245,12 @@ static void bgm_stop(void) {
     if (bgm_harm_env != 0 && sfx_id == 0) {
         APU_SQ1_VOL = 0x30;
     }
+    if (bgm_drum_env != 0 && sfx_id == 0) {
+        APU_NOISE_VOL = 0x30;
+    }
     bgm_lead_env = 0;
     bgm_harm_env = 0;
+    bgm_drum_env = 0;
 }
 
 static void bgm_start(unsigned char track) {
@@ -263,6 +265,8 @@ static void bgm_start(unsigned char track) {
     bgm_tick = 0;
     bgm_lead_env = 0;
     bgm_harm_env = 0;
+    bgm_drum_env = 0;
+    APU_TRI_CTRL = 0x00;
 }
 
 static void bgm_pause(unsigned char paused) {
@@ -275,6 +279,10 @@ static void bgm_pause(unsigned char paused) {
             APU_SQ1_VOL = 0x30;
             bgm_harm_env = 0;
         }
+        if (bgm_drum_env != 0 && sfx_id == 0) {
+            APU_NOISE_VOL = 0x30;
+            bgm_drum_env = 0;
+        }
     } else {
         bgm_playing = 1;
     }
@@ -286,6 +294,7 @@ static void sfx_trigger(unsigned char id) {
     sfx_id = id;
     sfx_tick = 0;
     bgm_harm_env = 0; /* Duck BGM CH3 harmony on Pulse 1 */
+    bgm_drum_env = 0; /* Duck BGM CH4 drum on Noise */
 }
 
 static void sfx_play_tone(unsigned char duty_vol, unsigned int period) {
@@ -366,38 +375,87 @@ static void bgm_update(void) {
         return;
     }
 
-    /* BGM TYPE-B ("ARCADE"): 8 frames per 8th note (~187 BPM) */
+    /* BGM TYPE-B ("OPENING"): opening more.uge (7.5 frames/step = 8 ticks @ 64 Hz) */
     if (bgm_tick == 0) {
-        lead = bgm_b_lead[bgm_step];
-        bass = bgm_b_bass[bgm_step];
-        bgm_step++;
-        if (bgm_step >= BGM_B_LEN) bgm_step = 0;
+        if ((bgm_step & 1) == 0) {
+            idx = (unsigned char)(bgm_step >> 1);
+            lead = bgm_open_ch1[idx & 15];
+            if (lead != N_HOLD) {
+                APU_SQ2_VOL = 0x77; /* 25% duty, vol 7 (GB ins 5) */
+                APU_SQ2_SWEEP = 0x08;
+                APU_SQ2_LO = note_per_lo[lead];
+                APU_SQ2_HI = (unsigned char)(note_per_hi[lead] | 0x08);
+                bgm_lead_env = 15;
+            }
 
-        if (lead == N_REST) {
-            APU_SQ2_VOL = 0x30;
-            bgm_lead_env = 0;
-        } else if (lead != N_HOLD) {
-            APU_SQ2_VOL = 0x76;
-            APU_SQ2_SWEEP = 0x08;
-            APU_SQ2_LO = note_per_lo[lead];
-            APU_SQ2_HI = (unsigned char)(note_per_hi[lead] | 0x08);
-            bgm_lead_env = 6;
+            if (sfx_id == 0) {
+                harm = bgm_open_ch2[idx];
+                if (harm != N_HOLD) {
+                    APU_SQ1_VOL = 0xB6; /* 50% duty, vol 6 (GB ins 6 / ins 12) */
+                    APU_SQ1_SWEEP = 0x08;
+                    APU_SQ1_LO = note_per_lo[harm];
+                    APU_SQ1_HI = (unsigned char)(note_per_hi[harm] | 0x08);
+                    bgm_harm_env = (idx >= 27) ? 26 : 15;
+                }
+            }
+
+            /* CH3 bass swell in P6 (steps 54, 58, 62) + cut on loop (step 0) */
+            if (bgm_step == 0) {
+                APU_TRI_CTRL = 0x00;
+            } else if (bgm_step == 54) {
+                APU_TRI_CTRL = 0xFF;
+                APU_TRI_LO = note_per_lo[N_Bb3];
+                APU_TRI_HI = (unsigned char)(note_per_hi[N_Bb3] | 0x08);
+            } else if (bgm_step == 58) {
+                APU_TRI_CTRL = 0xFF;
+                APU_TRI_LO = note_per_lo[N_F3];
+                APU_TRI_HI = (unsigned char)(note_per_hi[N_F3] | 0x08);
+            } else if (bgm_step == 62) {
+                APU_TRI_CTRL = 0xFF;
+                APU_TRI_LO = note_per_lo[N_C4];
+                APU_TRI_HI = (unsigned char)(note_per_hi[N_C4] | 0x08);
+            }
         }
 
-        if (bass == N_REST) {
-            APU_TRI_CTRL = 0x00;
-        } else if (bass != N_HOLD) {
-            APU_TRI_CTRL = 0xFF;
-            APU_TRI_LO = note_per_lo[bass];
-            APU_TRI_HI = (unsigned char)(note_per_hi[bass] | 0x08);
+        /* CH4 crisp hi-hat rhythm (even steps except 0, plus syncopated step 47) */
+        if (sfx_id == 0 && (((bgm_step & 1) == 0 && bgm_step != 0) || bgm_step == 47)) {
+            APU_NOISE_VOL = 0x33;
+            APU_NOISE_LO = 0x02;
+            APU_NOISE_HI = 0x08;
+            bgm_drum_env = 2;
         }
-    } else if (bgm_tick == 6 && bgm_lead_env > 3) {
-        bgm_lead_env = 3;
-        APU_SQ2_VOL = 0x73;
+
+        bgm_step = (unsigned char)((bgm_step + 1) & 63);
+    }
+
+    if (bgm_lead_env != 0) {
+        bgm_lead_env--;
+        if (bgm_lead_env == 5) APU_SQ2_VOL = 0x74;
+        else if (bgm_lead_env == 0) APU_SQ2_VOL = 0x30;
+    }
+
+    if (bgm_harm_env != 0) {
+        if (sfx_id != 0) {
+            bgm_harm_env = 0;
+        } else {
+            bgm_harm_env--;
+            if (bgm_harm_env == 8) APU_SQ1_VOL = 0xB4;
+            else if (bgm_harm_env == 3) APU_SQ1_VOL = 0xB2;
+            else if (bgm_harm_env == 0) APU_SQ1_VOL = 0x30;
+        }
+    }
+
+    if (bgm_drum_env != 0) {
+        if (sfx_id != 0) {
+            bgm_drum_env = 0;
+        } else {
+            bgm_drum_env--;
+            if (bgm_drum_env == 0) APU_NOISE_VOL = 0x30;
+        }
     }
 
     bgm_tick++;
-    if (bgm_tick >= 8) {
+    if (bgm_tick >= ((bgm_step & 1) ? 8 : 7)) {
         bgm_tick = 0;
     }
 }

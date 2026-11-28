@@ -256,10 +256,10 @@ static const char solo_headers[4][19] = {
     "DIG GARBAGE MODE  "
 };
 
-static const char bgm_names[3][7] = {
-    "BATTLE",
-    "ARCADE",
-    "OFF   "
+static const char bgm_names[3][8] = {
+    "BATTLE ",
+    "OPENING",
+    "OFF    "
 };
 
 static const char bot_names[3][5] = {
@@ -1411,7 +1411,7 @@ static void setup_credits_screen(void) {
     text_off(4, 15, "GAMEPLAY, FONT & SPRITES");
     text_off(4, 16, "PORTED UNDER GNU AGPL V3");
 
-    text_off(3, 18, "BATTLE BGM BY JONAS BRYAN");
+    text_off(6, 18, "MUSIC BY JONAS BRYAN");
     text_off(5, 20, "NESLIB BY SHIRU / CLBR");
     text_off(9, 21, "(ZLIB LICENSE)");
 
@@ -1770,7 +1770,7 @@ static void update_menu_vbuf(void) {
         vbuf_str(15, 11, num, 4);
     }
 
-    vbuf_str(15, 13, bgm_names[bgm_choice], 6);
+    vbuf_str(15, 13, bgm_names[bgm_choice], 7);
     menu_dirty = 0;
 }
 
