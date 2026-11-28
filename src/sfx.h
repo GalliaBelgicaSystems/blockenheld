@@ -18,10 +18,11 @@
  *                             bass swell, Noise hi-hat rhythm).
  *   - BGM_OFF:                Music off (SFX remain active).
  *
- * SFX ported from Kaartenheld assets/sfx/ (transcribed Noise trajectories):
- *   - SFX_CLEAR   ("sfx hit.uge"):    P1 / 2P line clears
- *   - SFX_GARBAGE ("sfx hurt.uge"):   P1 / 2P incoming/rising garbage
- *   - SFX_ACCEPT  ("sfx accept.uge"): Menu accept / confirm
+ * SFX ported from Kaartenheld assets/sfx/ & assets/music/:
+ *   - SFX_CLEAR   ("sfx hit.uge"):       P1 / 2P line clears
+ *   - SFX_QUAD    ("chest opening.uge"): Quad (4-line) clear & Zone burst
+ *   - SFX_GARBAGE ("sfx hurt.uge"):      P1 / 2P incoming/rising garbage
+ *   - SFX_ACCEPT  ("sfx accept.uge"):    Menu accept / confirm
  */
 #ifndef SFX_H
 #define SFX_H
@@ -528,9 +529,9 @@ static const unsigned char sfx_seq[] = {
     /* 40: SFX_CLEAR (Kaartenheld sfx hit.uge, Noise) */
     0, 0x3B, 0x07, 0xFF,  1, 0x39, 0x0E, 0xFF,  2, 0x38, 0x0C, 0xFF,
     3, 0x36, 0x0F, 0xFF,  4, 0x34, 0x0F, 0xFF,  7, 0x32, 0x0F, 0xFF, 11, 0, 1, 0,
-    /* 68: SFX_QUAD (Zone burst fanfare) */
-    0, 0xB9, 0x10, 0x01,  4, 0xB9, 0xD8, 0x00,  8, 0xB9, 0xA0, 0x00,
-    12, 0xB8, 0x88, 0x00, 18, 0xB4, 0x88, 0x00, 22, 0, 0, 0,
+    /* 68: SFX_QUAD (Kaartenheld chest opening.uge: B4 -> F#5 -> B5, 25% duty) */
+    0, 0x7B, 0xE1, 0x00,  6, 0x7B, 0x96, 0x00, 12, 0x7B, 0x70, 0x00,
+    19, 0x77, 0x70, 0x00, 26, 0x73, 0x70, 0x00, 33, 0, 0, 0,
     /* 92: SFX_GARBAGE (Kaartenheld sfx hurt.uge, Noise) */
     0, 0x39, 0x04, 0xFF,  2, 0x35, 0x04, 0xFF,  3, 0x39, 0x85, 0xFF,
     6, 0x35, 0x85, 0xFF,  9, 0x32, 0x85, 0xFF, 12, 0, 1, 0,

@@ -33,7 +33,7 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
   * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
   * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
   * **OFF:** Music disabled (SFX remain active).
-  * **Kaartenheld SFX:** *sfx hit.uge* on P1/2P line clears, *sfx hurt.uge* on incoming/rising garbage, and *sfx accept.uge* on menu confirm/accept.
+  * **Kaartenheld SFX:** *sfx hit.uge* on P1/2P line clears, *chest opening.uge* on Quad (4-line) clears & Zone bursts, *sfx hurt.uge* on incoming/rising garbage, and *sfx accept.uge* on menu confirm/accept.
   *(Third-party Apotris `.mod`/`.it`/`.vgm`/`.wav` audio is not reused.)*
 * **Third-party library:** Vendored **NESLIB** (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` from Shiru / clbr fork, <https://github.com/clbr/neslib>) under the **zlib license**.
 

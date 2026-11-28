@@ -1239,7 +1239,7 @@ static void lock_piece(unsigned char player_no) {
         }
         mark_all_rows_dirty(zp_p);
         zp_p->dirty_hud = 1;
-        sfx_trigger(SFX_CLEAR);
+        sfx_trigger((cleared >= 4) ? SFX_QUAD : SFX_CLEAR);
         spawn_piece();
         return;
     }
@@ -1356,7 +1356,7 @@ static void lock_piece(unsigned char player_no) {
     for (i = 0; i < cleared; i++) {
         mark_row_dirty(zp_p, zp_p->clear_rows[i]);
     }
-    sfx_zp_human(SFX_CLEAR);
+    sfx_zp_human((cleared >= 4) ? SFX_QUAD : SFX_CLEAR);
 }
 
 static void hard_drop(unsigned char player_no) {
