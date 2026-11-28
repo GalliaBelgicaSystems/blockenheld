@@ -1,6 +1,6 @@
 build/*
 !build/.gitkeep
-!build/EverBlocksDuo.nes
+!build/BlocksHeld.nes
 *.o
 *.map
 *.sym
