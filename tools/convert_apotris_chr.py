@@ -343,6 +343,59 @@ def build_chr():
     # Tile 0x07: Garbage sprite
     pt1[0x07] = encode_tile(garb_mapped)
 
+    # --- 7b. 4-Player 4x4 Quarter-Tile Graphics (PT0 0xD0..0xF2, PT1 0x80..0xBF) ---
+    # Each 8x8 tile encodes a 2x2 block of 4x4 px cells: bit0=TL, bit1=TR, bit2=BL, bit3=BR.
+    # Flat Kaartenheld style: crisp 3x3 solid color core + 1px dark seam on right/bottom!
+    def make_qtile_bg(mask, fill_col):
+        g = [[1] * 8 for _ in range(8)]  # 1 = obsidian black empty well
+        if (mask & 1) == 0:
+            g[0][0] = 2  # subtle grid dot on empty top-left quadrant
+        for qi, (qx, qy) in enumerate(((0, 0), (4, 0), (0, 4), (4, 4))):
+            if mask & (1 << qi):
+                for dy in range(3):
+                    for dx in range(3):
+                        g[qy + dy][qx + dx] = fill_col
+        return encode_tile(g)
+
+    for m in range(16):
+        pt0[0xD0 + m] = make_qtile_bg(m, 3)  # Normal locked stack (card gold / theme bright)
+        pt0[0xE0 + m] = make_qtile_bg(m, 2)  # Garbage locked stack (wood / stone)
+
+    # 4x4 line-clear flash tiles in PT0 (0xF0=top row, 0xF1=bottom row, 0xF2=both rows)
+    for fi, fmask in enumerate((1, 2, 3)):
+        fg = [[1] * 8 for _ in range(8)]
+        if fmask & 1:
+            for y in range(3):
+                for x in range(8):
+                    fg[y][x] = 0  # bright parchment/ivory flash
+        if fmask & 2:
+            for y in range(4, 7):
+                for x in range(8):
+                    fg[y][x] = 0
+        pt0[0xF0 + fi] = encode_tile(fg)
+
+    # Packed 4x4 OAM sprite quarter-tiles in PT1 (0x80..0xBF):
+    #   0x80..0x8F: color 2 flat 3x3 (I=Water Blue, L=Card Gold, S=Forest Green, Z=Crimson Red)
+    #   0x90..0x9F: color 1 flat 3x3 (J=Mage Blue, T=Poison Purple)
+    #   0xA0..0xAF: color 3 flat 3x3 (O=Fire Gold)
+    #   0xB0..0xBF: color 1 hollow 3x3 outline (Wood Ghost!)
+    def make_qtile_spr(mask, fill_col, hollow=False):
+        g = [[0] * 8 for _ in range(8)]
+        for qi, (qx, qy) in enumerate(((0, 0), (4, 0), (0, 4), (4, 4))):
+            if mask & (1 << qi):
+                for dy in range(3):
+                    for dx in range(3):
+                        if hollow and dx == 1 and dy == 1:
+                            continue
+                        g[qy + dy][qx + dx] = fill_col
+        return encode_tile(g)
+
+    for m in range(16):
+        pt1[0x80 + m] = make_qtile_spr(m, 2, False)
+        pt1[0x90 + m] = make_qtile_spr(m, 1, False)
+        pt1[0xA0 + m] = make_qtile_spr(m, 3, False)
+        pt1[0xB0 + m] = make_qtile_spr(m, 1, True)
+
     # --- 8. Gallia Belgica Systems Boot Splash Logo (0x90..0xC6 in PT0) ---
     # Source: assets/gallia_belgica_systems.png (104x40 = 13x5 tiles, 55 unique).
     # Single NES palette: 0=White(0x30), 1=Red(0x16), 2=Blue(0x12), 3=Black(0x0F).

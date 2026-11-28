@@ -48,9 +48,12 @@ const unsigned char shape_y_flat[112] = {
     /* 6: Z */ 0,0,1,1, 0,1,1,2, 1,1,2,2, 0,1,1,2
 };
 
+#ifdef APOTRIS_ENGINE_TABLES
 /* Byte offset into shape_x_flat/shape_y_flat: ((piece << 2) | rot) << 2 */
 static const unsigned char sh_off_tbl[7] = { 0, 16, 32, 48, 64, 80, 96 };
+#ifndef SH_OFF
 #define SH_OFF(t, r) ((unsigned char)(sh_off_tbl[(t)] + (unsigned char)(((r) & 3) << 2)))
+#endif
 
 /*
  * Apotris SRS wall kicks: kicks[is_I][dir: 0=CW, 1=CCW][from_rot][test][dx,dy]
@@ -126,6 +129,7 @@ static const unsigned int gravity_fp[19] = {
     2926, /* L18: 11.4300 G */
     5120  /* L19: 20.0000 G */
 };
+#endif /* APOTRIS_ENGINE_TABLES */
 
 /* Apotris default Tuning (include/blockEngine.hpp) */
 #define APO_DAS            8   /* frames before auto-repeat */
@@ -142,8 +146,8 @@ static const unsigned int gravity_fp[19] = {
  *   Spr Pal 2 (Green/Pois):  Poison(1), Forest Grn(2), White(3)     -> S(0x09,p2), T(0x0A,p2)
  *   Spr Pal 3 (Crimson Red): Curtain Red(1), Heart Red(2), White(3) -> Z(0x0B,p3)
  */
-static const unsigned char piece_spr_tile[7] = { 0x01, 0x02, 0x08, 0x03, 0x09, 0x0A, 0x0B };
-static const unsigned char piece_spr_pal[7]  = { 0,    0,    1,    1,    2,    2,    3    };
+const unsigned char piece_spr_tile[7] = { 0x01, 0x02, 0x08, 0x03, 0x09, 0x0A, 0x0B };
+const unsigned char piece_spr_pal[7]  = { 0,    0,    1,    1,    2,    2,    3    };
 
 /* BG locked-piece tile indices (Pattern Table 0, 0x80..0x86 = distinct Apotris textures) */
 #define TILE_EMPTY     0x00

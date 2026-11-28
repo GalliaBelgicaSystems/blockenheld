@@ -11,7 +11,7 @@
 	.export _scroll
 	.export _bank_spr,_bank_bg
 	.export _vram_write
-	.export _pad_poll
+	.export _pad_poll,_pad_poll4
 	.export _vram_adr,_vram_put,_vram_fill
 	.export _set_vram_update
 .ifdef USE_FAMITONE
@@ -912,6 +912,103 @@ _pad_poll:
 	sta <PAD_STATEP,y
 
 	ldx #$00
+	rts
+
+;void __fastcall__ pad_poll4(unsigned char *out4);
+;Reads P1..P4 supporting NES Four Score (auto-detected) & Famicom 4P Adapter.
+
+_pad_poll4:
+	sta <PTR
+	stx <PTR+1
+	lda #1
+	sta CTRL_PORT1
+	lda #0
+	sta CTRL_PORT1
+
+	lda #8
+	sta <TEMP+10
+@p1b0:
+	lda CTRL_PORT1
+	lsr a
+	ror <TEMP+2
+	lsr a
+	ror <TEMP+3
+	dec <TEMP+10
+	bne @p1b0
+
+	lda #8
+	sta <TEMP+10
+@p1b1:
+	lda CTRL_PORT1
+	lsr a
+	ror <TEMP+4
+	dec <TEMP+10
+	bne @p1b1
+
+	lda #8
+	sta <TEMP+10
+@p1b2:
+	lda CTRL_PORT1
+	lsr a
+	ror <TEMP+5
+	dec <TEMP+10
+	bne @p1b2
+
+	lda #8
+	sta <TEMP+10
+@p2b0:
+	lda CTRL_PORT2
+	lsr a
+	ror <TEMP+6
+	lsr a
+	ror <TEMP+7
+	dec <TEMP+10
+	bne @p2b0
+
+	lda #8
+	sta <TEMP+10
+@p2b1:
+	lda CTRL_PORT2
+	lsr a
+	ror <TEMP+8
+	dec <TEMP+10
+	bne @p2b1
+
+	lda #8
+	sta <TEMP+10
+@p2b2:
+	lda CTRL_PORT2
+	lsr a
+	ror <TEMP+9
+	dec <TEMP+10
+	bne @p2b2
+
+	ldy #0
+	lda <TEMP+2
+	sta (PTR),y
+	iny
+	lda <TEMP+6
+	sta (PTR),y
+	iny
+	lda <TEMP+5
+	cmp #$08
+	beq @fs3
+	lda <TEMP+3
+	jmp @st3
+@fs3:
+	lda <TEMP+4
+@st3:
+	sta (PTR),y
+	iny
+	lda <TEMP+9
+	cmp #$04
+	beq @fs4
+	lda <TEMP+7
+	jmp @st4
+@fs4:
+	lda <TEMP+8
+@st4:
+	sta (PTR),y
 	rts
 
 

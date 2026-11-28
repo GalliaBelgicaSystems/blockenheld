@@ -11,9 +11,10 @@ FT_SFX_STREAMS			= 4		;number of sound effects played at once, 1..4
 
 
 	.export _exit,__STARTUP__:absolute=1
-	.export _fast_oam4,_fast_ghost_drop,_fast_flush_row,_fast_collision,_fast_lock_and_scan
+	.export _mmc1_set_bank
+	.export _fast_oam4,_fast_qpiece_oam,_fast_qpiece_pair,_fast_flush_qrow,_fast_ghost_drop,_fast_flush_row,_fast_collision,_fast_lock_and_scan,_fast_bot_scan,_fast_bot_eval,_fast_bot_copy
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
-	.import _shape_x_flat,_shape_y_flat,_row_off,_cell_to_tile,_vram_buf,_vram_len,_zp_clear_rows
+	.import _shape_x_flat,_shape_y_flat,_qspr_tbl,_row_off,_cell_to_tile,_vram_buf,_vram_len,_zp_clear_rows,_cur_bot,_bot_col_tmp,_bot_cxs,_bot_cys
 	.importzp _oam_id,_zp_fo_wx,_zp_fo_wy,_zp_fo_px,_zp_fo_py,_zp_fo_tile,_zp_fo_pal,_zp_fo_off,_zp_grid,_zp_dirty,_zp_vhi,_zp_vlo
 
 	; Linker generated symbols
@@ -116,7 +117,29 @@ _exit:
     sei
     ldx #$ff
     txs
-    inx
+    ; Initialize MMC1 (Mapper 1): Vertical mirroring (10), fix Bank 3 at $C000 (11), 8KB CHR (0)
+    lda #$80
+    sta $8000
+    lda #%00001110
+    sta $8000
+    lsr a
+    sta $8000
+    lsr a
+    sta $8000
+    lsr a
+    sta $8000
+    lsr a
+    sta $8000
+    ; CHR bank 0 -> $A000
+    lda #0
+    sta $a000
+    sta $a000
+    sta $a000
+    sta $a000
+    sta $a000
+    ; PRG bank 0 -> $E000 (bit 4=0 enables 8KB battery WRAM at $6000-$7FFF)
+    jsr _mmc1_set_bank
+    ldx #0
     stx PPU_MASK
     stx DMC_FREQ
     stx PPU_CTRL		;no NMI
@@ -493,6 +516,472 @@ _fast_lock_and_scan:
 	ldx #0
 	rts
 
+; Ultra-fast 4P packed 4x4 OAM sprite emitter (~75 cycles for 1-2 sprites!)
+; Inputs: zp_fo_wx=bx, zp_fo_wy=by, zp_fo_off=st*6, zp_fo_tile=base, zp_fo_pal=pal
+_fast_qpiece_oam:
+	ldx <_zp_fo_off
+	ldy <_oam_id
+	lda _qspr_tbl+2,x
+	beq @q1
+	ora <_zp_fo_tile
+	sta OAM_BUF+1,y
+	clc
+	lda _qspr_tbl+1,x
+	adc <_zp_fo_wy
+	sec
+	sbc #1
+	sta OAM_BUF+0,y
+	lda <_zp_fo_pal
+	sta OAM_BUF+2,y
+	clc
+	lda _qspr_tbl+0,x
+	adc <_zp_fo_wx
+	sta OAM_BUF+3,y
+	iny
+	iny
+	iny
+	iny
+@q1:
+	lda _qspr_tbl+5,x
+	beq @qdone
+	ora <_zp_fo_tile
+	sta OAM_BUF+1,y
+	clc
+	lda _qspr_tbl+4,x
+	adc <_zp_fo_wy
+	sec
+	sbc #1
+	sta OAM_BUF+0,y
+	lda <_zp_fo_pal
+	sta OAM_BUF+2,y
+	clc
+	lda _qspr_tbl+3,x
+	adc <_zp_fo_wx
+	sta OAM_BUF+3,y
+	iny
+	iny
+	iny
+	iny
+@qdone:
+	sty <_oam_id
+	rts
+
+; Fast 4P active+ghost OAM pair (~220 cycles/player vs ~850 in C!)
+; Inputs: A = opt_ghost (0/1), zp_grid = Player*, zp_fo_wx = base_x_px,
+;         zp_fo_wy = base_y_px, zp_fo_tile = active_base, zp_fo_pal = active_pal
+; Reads Player fields at offsets 0=x, 1=y, 3=ghost_y, 4=type, 5=rot
+_fast_qpiece_pair:
+	sta <TEMP+7        ; opt_ghost
+	lda <_zp_fo_wy
+	sta <TEMP+6        ; base_y_px
+	ldy #4
+	lda (_zp_grid),y   ; type
+	asl a
+	asl a
+	sta <TEMP+5
+	ldy #5
+	lda (_zp_grid),y   ; rot
+	and #3
+	ora <TEMP+5        ; st = (type<<2)|(rot&3)
+	asl a              ; st*2
+	sta <TEMP+5
+	asl a              ; st*4
+	clc
+	adc <TEMP+5        ; st*6
+	sta <_zp_fo_off
+	ldy #0
+	lda (_zp_grid),y   ; x (signed)
+	asl a
+	asl a
+	clc
+	adc <_zp_fo_wx
+	sta <_zp_fo_wx
+	ldy #1
+	lda (_zp_grid),y   ; y (signed)
+	sta <TEMP+5        ; save y
+	asl a
+	asl a
+	clc
+	adc <TEMP+6
+	sta <_zp_fo_wy
+	jsr _fast_qpiece_oam
+	lda <TEMP+7        ; opt_ghost?
+	beq @qp_done
+	ldy #3
+	lda (_zp_grid),y   ; ghost_y (signed)
+	sec
+	sbc <TEMP+5        ; ghost_y - y
+	bmi @qp_done
+	beq @qp_done
+	lda (_zp_grid),y   ; ghost_y
+	asl a
+	asl a
+	clc
+	adc <TEMP+6
+	sta <_zp_fo_wy
+	lda #$B0
+	sta <_zp_fo_tile
+	lda #1
+	sta <_zp_fo_pal
+	jmp _fast_qpiece_oam
+@qp_done:
+	rts
+
+; Ultra-fast 4P quarter-tile row packer (~260 cycles for 5 tiles = 20 Tetris cells!)
+; Inputs: zp_grid = &grid[row_off[r0]], zp_vhi = nt_hi|HORZ, zp_vlo = nt_lo|wx
+_fast_flush_qrow:
+	ldx _vram_len
+	lda <_zp_vhi
+	sta _vram_buf,x
+	inx
+	lda <_zp_vlo
+	sta _vram_buf,x
+	inx
+	lda #5
+	sta _vram_buf,x
+	inx
+	stx <TEMP+4
+	ldy #0
+@qlp:
+	lda #0
+	sta <TEMP
+	sta <TEMP+1
+	lda (_zp_grid),y
+	beq @qtr
+	inc <TEMP
+	cmp #8
+	bne @qtr
+	inc <TEMP+1
+@qtr:
+	iny
+	lda (_zp_grid),y
+	beq @qbl
+	lda <TEMP
+	ora #2
+	sta <TEMP
+	lda (_zp_grid),y
+	cmp #8
+	bne @qbl
+	inc <TEMP+1
+@qbl:
+	tya
+	clc
+	adc #9
+	tay
+	lda (_zp_grid),y
+	beq @qbr
+	lda <TEMP
+	ora #4
+	sta <TEMP
+	lda (_zp_grid),y
+	cmp #8
+	bne @qbr
+	inc <TEMP+1
+@qbr:
+	iny
+	lda (_zp_grid),y
+	beq @qemit
+	lda <TEMP
+	ora #8
+	sta <TEMP
+	lda (_zp_grid),y
+	cmp #8
+	bne @qemit
+	inc <TEMP+1
+@qemit:
+	lda <TEMP+1
+	beq @qnorm
+	lda #$E0
+	bne @qor
+@qnorm:
+	lda #$D0
+@qor:
+	ora <TEMP
+	ldx <TEMP+4
+	sta _vram_buf,x
+	inx
+	stx <TEMP+4
+	tya
+	sec
+	sbc #9
+	tay
+	cpy #10
+	bne @qlp
+	stx _vram_len
+	rts
+
+; Fast 4-row bot grid scanner (~700 cycles for 40 cells!)
+; Input: A = start_row (0,4,8,12,16), zp_grid = &grid[row_off[start_row]]
+; Updates _cur_bot+10 (top_y[0..9]) and _cur_bot+20 (row_cnt[r])
+_fast_bot_scan:
+	sta <TEMP          ; r = start_row
+	clc
+	adc #4
+	sta <TEMP+1        ; end_r = start_row + 4
+	ldy #0             ; grid index 0..39
+@bs_row:
+	lda #0
+	sta <TEMP+2        ; cnt = 0
+	ldx #0             ; col x = 0..9
+@bs_col:
+	lda (_zp_grid),y
+	beq @bs_empty
+	inc <TEMP+2        ; cnt++
+	lda <TEMP          ; r
+	cmp _cur_bot+10,x  ; r < top_y[x]?
+	bcs @bs_empty
+	sta _cur_bot+10,x  ; top_y[x] = r
+@bs_empty:
+	iny
+	inx
+	cpx #10
+	bne @bs_col
+	ldx <TEMP
+	lda <TEMP+2
+	sta _cur_bot+20,x  ; row_cnt[r] = cnt
+	inc <TEMP
+	lda <TEMP
+	cmp <TEMP+1
+	bne @bs_row
+	rts
+
+; Clear bonus table for 0..4 cleared lines
+_bot_clr_tbl:
+	.byte 0, 22, 58, 105, 200
+
+; Ultra-fast O(1) bot placement evaluator (~820 cycles!)
+; Inputs: zp_fo_off = SH_OFF(type, rot), zp_fo_wx = tx + 2 (0..11)
+; Returns: A/X = signed 16-bit score (-30000 = $8AD0 if invalid/top-out)
+_fast_bot_eval:
+	lda #24
+	sta <TEMP          ; TEMP = gy4 (start at H+4 = 24)
+	ldy #0
+	ldx <_zp_fo_off
+@be_lp1:
+	lda _shape_x_flat,x
+	clc
+	adc <_zp_fo_wx
+	cmp #2
+	bcc @be_inv0
+	cmp #12
+	bcs @be_inv0
+	sec
+	sbc #2
+	sta _bot_cxs,y     ; cx = 0..9
+	stx <TEMP+1
+	tax
+	lda _cur_bot+10,x  ; top_y[cx]
+	clc
+	adc #3
+	ldx <TEMP+1
+	sec
+	sbc _shape_y_flat,x ; top_y[cx] + 3 - sy (>= 0)
+	cmp <TEMP
+	bcs @be_nomin
+	sta <TEMP
+@be_nomin:
+	inx
+	iny
+	cpy #4
+	bne @be_lp1
+	beq @be_after1
+@be_inv0:
+	lda #$D0
+	ldx #$8A
+	rts
+@be_after1:
+
+	ldx #9
+@be_cp:
+	lda _cur_bot+10,x
+	sta _bot_col_tmp,x
+	dex
+	bpl @be_cp
+
+	lda #0
+	sta <TEMP+2        ; clears = 0
+	ldy #0
+	ldx <_zp_fo_off
+@be_lp2:
+	lda <TEMP          ; gy4
+	clc
+	adc _shape_y_flat,x ; py4 = gy4 + sy
+	cmp #4
+	bcc @be_inv_res0
+	cmp #24
+	bcs @be_inv_res0
+	sec
+	sbc #4             ; py = 0..19
+	sta _bot_cys,y
+	stx <TEMP+1
+	tax
+	inc _cur_bot+20,x  ; row_cnt[py]++
+	lda _cur_bot+20,x
+	cmp #10
+	bne @be_noclr
+	inc <TEMP+2        ; clears++
+@be_noclr:
+	txa
+	ldx _bot_cxs,y
+	cmp _bot_col_tmp,x
+	bcs @be_notop
+	sta _bot_col_tmp,x
+@be_notop:
+	ldx <TEMP+1
+	inx
+	iny
+	cpy #4
+	bne @be_lp2
+	beq @be_after2
+@be_inv_res0:
+	dey
+	bmi @be_inv0
+	ldx _bot_cys,y
+	dec _cur_bot+20,x
+	jmp @be_inv_res0
+@be_after2:
+
+	ldy #3
+@be_res:
+	ldx _bot_cys,y
+	dec _cur_bot+20,x
+	dey
+	bpl @be_res
+
+	lda #0
+	sta <TEMP+3        ; holes
+	sta <TEMP+4        ; bump
+	ldx #9
+@be_hb:
+	lda _cur_bot+10,x
+	sec
+	sbc _bot_col_tmp,x
+	clc
+	adc <TEMP+3
+	sta <TEMP+3
+	cpx #9
+	beq @be_hb_nxt
+	lda _bot_col_tmp,x
+	sec
+	sbc _bot_col_tmp+1,x
+	bcs @be_hb_pos
+	eor #$FF
+	clc
+	adc #1
+@be_hb_pos:
+	clc
+	adc <TEMP+4
+	sta <TEMP+4
+@be_hb_nxt:
+	dex
+	bpl @be_hb
+
+	lda <TEMP+3
+	sec
+	sbc #4
+	bcs @be_hol_ok
+	lda #0
+@be_hol_ok:
+	sta <TEMP+3        ; holes
+
+	; pos = gy4 * 6 + clear_bonus[clears]
+	lda <TEMP
+	asl a
+	sta <TEMP+5
+	asl a
+	clc
+	adc <TEMP+5
+	ldx <TEMP+2
+	clc
+	adc _bot_clr_tbl,x
+	sta <TEMP+5
+	lda #0
+	adc #0
+	sta <TEMP+6
+
+	; sub holes * 18 (= holes*16 + holes*2)
+	lda #0
+	sta <TEMP+1
+	lda <TEMP+3
+	asl a
+	rol <TEMP+1
+	sta <TEMP+0
+	ldx <TEMP+1
+	asl a
+	rol <TEMP+1
+	asl a
+	rol <TEMP+1
+	asl a
+	rol <TEMP+1
+	clc
+	adc <TEMP+0
+	sta <TEMP+0
+	txa
+	adc <TEMP+1
+	sta <TEMP+1
+
+	lda <TEMP+5
+	sec
+	sbc <TEMP+0
+	sta <TEMP+5
+	lda <TEMP+6
+	sbc <TEMP+1
+	sta <TEMP+6
+
+	; sub bump * 3 (= bump*2 + bump)
+	lda #0
+	sta <TEMP+1
+	lda <TEMP+4
+	asl a
+	rol <TEMP+1
+	clc
+	adc <TEMP+4
+	sta <TEMP+0
+	bcc @be_b3ok
+	inc <TEMP+1
+@be_b3ok:
+	lda <TEMP+5
+	sec
+	sbc <TEMP+0
+	sta <TEMP+5
+	lda <TEMP+6
+	sbc <TEMP+1
+	tax
+	lda <TEMP+5
+	rts
+
+; Fast 40-byte BotState copy between _cur_bot and (_zp_grid) (~580 cycles!)
+; Input: A = 0 (save _cur_bot -> (_zp_grid)), A = 1 (load (_zp_grid) -> _cur_bot)
+_fast_bot_copy:
+	ldy #39
+	cmp #0
+	bne @bc_load
+@bc_save:
+	lda _cur_bot,y
+	sta (_zp_grid),y
+	dey
+	bpl @bc_save
+	rts
+@bc_load:
+	lda (_zp_grid),y
+	sta _cur_bot,y
+	dey
+	bpl @bc_load
+	rts
+
+; Switch 16KB MMC1 PRG bank at $8000-$BFFF (A = bank 0..2, bit 4=0 keeps WRAM enabled)
+_mmc1_set_bank:
+	sta $e000
+	lsr a
+	sta $e000
+	lsr a
+	sta $e000
+	lsr a
+	sta $e000
+	lsr a
+	sta $e000
+	rts
+
 .segment "RODATA"
 
 music_data:
@@ -505,6 +994,25 @@ sounds_data:
 
 .segment "CHARS"
 	.incbin "assets/tiles.chr"
+
+; Hardware-safe MMC1 reset stubs in switchable banks 0..2 ($BFF0..$BFFF -> $FFF0..$FFFF)
+.macro MMC1_STUB
+	sei
+	lda #$80
+	sta $8000
+	jmp start
+	.byte 0
+	.word nmi
+	.word $fff0
+	.word irq
+.endmacro
+
+.segment "STUB0"
+	MMC1_STUB
+.segment "STUB1"
+	MMC1_STUB
+.segment "STUB2"
+	MMC1_STUB
 
 .segment "VECTORS"
 

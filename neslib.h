@@ -138,6 +138,12 @@ void __fastcall__ sample_play(unsigned char sample);
 // poll controller and return flags like PAD_LEFT etc, input is pad number (0 or 1)
 unsigned char __fastcall__ pad_poll(unsigned char pad);
 
+// poll all 4 controllers (NES Four Score auto-detect + Famicom 4P Adapter fallback)
+void __fastcall__ pad_poll4(unsigned char *out4);
+
+// switch MMC1 16KB PRG bank at $8000-$BFFF (0..2, keeps 8KB WRAM enabled)
+void __fastcall__ mmc1_set_bank(unsigned char bank);
+
 // poll controller in trigger mode, a flag is set only on button down, not hold
 // if you need to poll the pad in both normal and trigger mode, poll it in the
 // trigger mode for first, then use pad_state

@@ -1,9 +1,9 @@
 # Blockenheld — A Kaartenheld Tale (NES)
 
-**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a 60 FPS port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware with **11 game modes** (8 Solo modes, **Kaartenheld Dungeon Gauntlet**, **VS CPU Bot**, and **2P Local Versus**), **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
+**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a 60 FPS port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware with **12 game modes** (8 Solo modes, **Kaartenheld Dungeon Gauntlet**, **VS CPU Bot**, **2P Local Versus**, and **4P Battle** with NES Four Score / Famicom 4-Player Adapter & Bot Fill), **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
 
-* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P Local Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across 1P, 4-Wide, Dungeon Gauntlet, VS CPU Bot, and 2P Versus.
-* **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total, battery-backed SRAM at `$6000`) for universal compatibility.
+* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P/4P Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across every mode — including **4P Battle with 4 simultaneous HARD Bots**.
+* **Mapper:** **MMC1 / SxROM (Mapper 1)** — 64 KB PRG-ROM (4 × 16 KB banks with reset stubs), 8 KB CHR-ROM, 8 KB battery-backed WRAM at `$6000–$7FFF` (73,744 bytes total).
 * **License:** **GNU AGPL v3** (switched from EUPL-1.2 to cleanly reuse Apotris's code, gameplay tables, and 8×8 block sprite assets).
 
 ## Screenshots
@@ -12,9 +12,9 @@
 |---|---|---|---|---|
 | ![Main Menu](screenshots/menu.png) | ![Options](screenshots/options.png) | ![Instructions](screenshots/instructions.png) | ![Solo Mode](screenshots/solo.png) | ![Dungeon Theme](screenshots/dungeon.png) |
 
-| Dungeon Gauntlet | 2P Local Versus | High Scores | Credits |
-|---|---|---|---|
-| ![Gauntlet](screenshots/gauntlet.png) | ![2P Local Versus](screenshots/versus.png) | ![High Scores](screenshots/high_scores.png) | ![Credits](screenshots/credits.png) |
+| Dungeon Gauntlet | 2P Local Versus | 4P Battle Setup | 4P Battle (2×2 Quarter-Tile) | High Scores | Credits |
+|---|---|---|---|---|---|
+| ![Gauntlet](screenshots/gauntlet.png) | ![2P Local Versus](screenshots/versus.png) | ![4P Battle Setup](screenshots/4p_setup.png) | ![4P Battle](screenshots/4p_battle.png) | ![High Scores](screenshots/high_scores.png) | ![Credits](screenshots/credits.png) |
 
 ## Attribution & Credits
 
@@ -49,15 +49,17 @@ See [PORTING.md](PORTING.md) for full technical porting details.
    ```sh
    make
    ```
-   Output: `build/Blockenheld.nes` (NROM-256, Mapper 0).
+   Output: `build/Blockenheld.nes` (MMC1 / Mapper 1, 64 KB PRG + 8 KB CHR + 8 KB WRAM).
 3. Play in an emulator:
    ```sh
    fceux build/Blockenheld.nes
+   # Enable NES Four Score for 4 human controllers in 4P Battle:
+   fceux --fourscore 1 build/Blockenheld.nes
    # or
    mesen build/Blockenheld.nes
    ```
 
-## Controls (Player 1 = Controller 1, Player 2 = Controller 2)
+## Controls (Players 1–4 = Controllers 1–4 via NES Four Score / Famicom 4P Adapter)
 
 | Action | Button |
 |---|---|
@@ -72,9 +74,9 @@ See [PORTING.md](PORTING.md) for full technical porting details.
 
 In **Pause** or **Game Over** (which also displays your run's **Pieces Per Second `PPS:X.X`**), press **START** to resume/rematch (or advance to the next foe in Gauntlet) or **SELECT** to return to the title menu.
 
-## Game Modes (All 11 Modes)
+## Game Modes (All 12 Modes)
 
-Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatically switches between `LEVEL` (01–15), `BOT` (`EASY`/`MED`/`HARD`), or `STAGE` (`STG1`–`BOSS`) depending on the selected mode.
+Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatically switches between `LEVEL` (01–15), `BOT` (`EASY`/`MED`/`HARD`), or `STAGE` (`STG1`–`BOSS`) depending on the selected mode. Selecting `4P BATTLE` opens the **4P Battle Setup** lobby.
 
 | # | Menu Label | Players | Goal / Rules | SRAM Record |
 |---|---|---|---|---|
@@ -89,6 +91,7 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
 | 9 | `GAUNTLET` | 1P vs CPU | 4-stage Kaartenheld Boss Rush (`SLM → GOB → MIM → BOS`) | Dungeon Clears |
 | 10 | `VS CPU BOT` | 1P vs CPU | Versus battle vs heuristic CPU (`EASY` / `MED` / `HARD`) | CPU Wins / Games |
 | 11 | `2P VERSUS` | 2P Local | Two-controller versus (or RetroArch / Mesen Netplay) | — |
+| 12 | `4P BATTLE` | 1–4P + Bots | 4 full 10×20 wells in 2×2 quadrants; configurable target & Bot Fill | — |
 
 ### Mode Details
 
@@ -108,6 +111,10 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
   Beat a stage and press **START** on `NEXT FOE` to advance; clearing Stage 4 (`DUNGEON!`) increments your persistent `GAUNT` clear counter.
 * **10. `VS CPU BOT`:** Side-by-side versus battle against an incremental 6502 heuristic CPU Bot (**EASY**, **MED**, or **HARD**) with full garbage queue, red garbage meters, garbage cancelling, and optional **FT1 / FT3 / FT5** match sets.
 * **11. `2P VERSUS`:** Simultaneous side-by-side 10×20 boards for two NES controllers with configurable **FT1 / FT3 / FT5** match sets and **P1 Handicap (`0R–6R` starting garbage)** (also supports online play via RetroArch / Mesen Netplay).
+* **12. `4P BATTLE`:** Four full **10×20** Apotris wells arranged in a crisp **2×2 quadrant layout** using 4×4 pixel quarter-tile background packing (5×10 tiles per well) and packed 4×4 OAM sprites (1–2 sprites per piece = zero scanline flicker), running at a **locked 60.0 FPS** even with 4 simultaneous HARD Bots! Includes a pre-match **4P Battle Setup** lobby to configure:
+  * **TARGET:** `ALL` (send garbage to every living opponent), `NEXT` (clockwise to the next surviving player), or `RAND` (random surviving opponent).
+  * **P1–P4 Bot Fill:** Toggle each slot independently between `HUMAN` and `BOT` (play 1P+3 Bots, 2P+2 Bots, 4 Humans via NES Four Score / Famicom 4-Player Adapter, or watch 4 Bots battle!).
+  * **BOT LV (`EASY` / `MED` / `HARD`)** and **START LEVEL (`01–15`)**, plus optional **FT1 / FT3 / FT5** match sets from Options.
 
 ## Options, Modern Mechanics & Juice
 
