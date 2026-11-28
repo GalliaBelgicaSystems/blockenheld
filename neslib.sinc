@@ -67,34 +67,37 @@ nmi:
 	sta PPU_ADDR
 	stx PPU_ADDR
 
-	ldy PAL_BUF				;background color, remember it in X
+	ldy PAL_BUF				;background color, remember it in FT_TEMP (NMI-safe)
 	lda (PAL_BG_PTR),y
-	sta PPU_DATA
-	tax
-
-	.repeat 3,I
-	ldy PAL_BUF+1+I
+	sta <FT_TEMP
+@palBgLoop:
+	txa
+	and #3
+	beq @palBg0
+	ldy PAL_BUF,x
 	lda (PAL_BG_PTR),y
+	jmp @palBgW
+@palBg0:
+	lda <FT_TEMP
+@palBgW:
 	sta PPU_DATA
-	.endrepeat
-
-	.repeat 3,J
-	stx PPU_DATA			;background color
-	.repeat 3,I
-	ldy PAL_BUF+5+(J*4)+I
-	lda (PAL_BG_PTR),y
-	sta PPU_DATA
-	.endrepeat
-	.endrepeat
-
-	.repeat 4,J
-	stx PPU_DATA			;background color
-	.repeat 3,I
-	ldy PAL_BUF+17+(J*4)+I
+	inx
+	cpx #16
+	bne @palBgLoop
+@palSprLoop:
+	txa
+	and #3
+	beq @palSpr0
+	ldy PAL_BUF,x
 	lda (PAL_SPR_PTR),y
+	jmp @palSprW
+@palSpr0:
+	lda <FT_TEMP
+@palSprW:
 	sta PPU_DATA
-	.endrepeat
-	.endrepeat
+	inx
+	cpx #32
+	bne @palSprLoop
 
 @updVRAM:
 
@@ -1241,14 +1244,12 @@ _delay:
 palBrightTableL:
 
 	.byte <palBrightTable0,<palBrightTable1,<palBrightTable2
-	.byte <palBrightTable3,<palBrightTable4,<palBrightTable5
-	.byte <palBrightTable6,<palBrightTable7,<palBrightTable8
+	.byte <palBrightTable3,<palBrightTable4
 
 palBrightTableH:
 
 	.byte >palBrightTable0,>palBrightTable1,>palBrightTable2
-	.byte >palBrightTable3,>palBrightTable4,>palBrightTable5
-	.byte >palBrightTable6,>palBrightTable7,>palBrightTable8
+	.byte >palBrightTable3,>palBrightTable4
 
 palBrightTable0:
 	.byte $0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f,$0f	;black
@@ -1266,11 +1267,6 @@ palBrightTable6:
 	.byte $10,$21,$22,$23,$24,$25,$26,$27,$28,$29,$2a,$2b,$2c,$10,$10,$10	;$10 because $20 is the same as $30
 palBrightTable7:
 	.byte $30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$3a,$3b,$3c,$20,$20,$20
-palBrightTable8:
-	.byte $30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30	;white
-	.byte $30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30
-	.byte $30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30
-	.byte $30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30
 
 .ifdef USE_FAMITONE
 	.include "famitone2.sinc"

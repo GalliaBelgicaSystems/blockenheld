@@ -611,7 +611,6 @@ static void rec_record_finish(void) {
             if (p1.score > rec.best_marathon) {
                 rec.best_marathon = p1.score;
                 new_record = 1;
-                changed = 1;
             }
             if (p1.lines > rec.best_marathon_lines) {
                 rec.best_marathon_lines = p1.lines;
@@ -621,25 +620,21 @@ static void rec_record_finish(void) {
             if (clock_secs < rec.best_sprint_secs) {
                 rec.best_sprint_secs = clock_secs;
                 new_record = 1;
-                changed = 1;
             }
         } else if (game_mode == GMODE_ULTRA) {
             if (p1.score > rec.best_ultra) {
                 rec.best_ultra = p1.score;
                 new_record = 1;
-                changed = 1;
             }
         } else if (game_mode == GMODE_DIG && solo_result == 1) {
             if (clock_secs < rec.best_dig_secs) {
                 rec.best_dig_secs = clock_secs;
                 new_record = 1;
-                changed = 1;
             }
         } else if (game_mode == GMODE_CHEESE) {
             if (p1.lines > rec.best_cheese) {
                 rec.best_cheese = p1.lines;
                 new_record = 1;
-                changed = 1;
             }
         }
     } else if (game_mode == GMODE_VS_CPU) {
@@ -652,10 +647,9 @@ static void rec_record_finish(void) {
     } else if (game_mode == GMODE_GAUNTLET && winner == 1 && EXT->gauntlet_stage >= 3) {
         if (rec.gauntlet_clears < 999u) rec.gauntlet_clears++;
         new_record = 1;
-        changed = 1;
     }
 
-    if (changed) rec_save_sram();
+    if (changed || new_record) rec_save_sram();
 }
 
 /* ---------- PRNG & 7-Bag Queue (Apotris BAG_7) ---------- */
@@ -2542,10 +2536,12 @@ void main(void) {
                         }
                         p1.dirty_hud = 1;
                         p2.dirty_hud = 1;
-                        sfx_trigger((winner == 1) ? SFX_WIN : SFX_GAMEOVER);
+                        if (winner == 1 || (game_mode == GMODE_VS_2P && winner == 2)) bgm_start(BGM_VICTORY);
+                        else sfx_trigger(SFX_GAMEOVER);
                     } else {
                         winner = 0;
-                        sfx_trigger((solo_result != 0) ? SFX_WIN : SFX_GAMEOVER);
+                        if (solo_result != 0) bgm_start(BGM_VICTORY);
+                        else sfx_trigger(SFX_GAMEOVER);
                     }
                     rec_record_finish();
                     mode = MODE_GAMEOVER;
