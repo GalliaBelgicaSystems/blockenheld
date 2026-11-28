@@ -1,6 +1,5 @@
 build/*
 !build/.gitkeep
-!build/Blockenheld.nes
 *.o
 *.map
 *.sym

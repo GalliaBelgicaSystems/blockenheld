@@ -5,13 +5,13 @@
  * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
  * by akouzoukos and contributors.
  * Code & Apotris-derived CHR assets: GNU AGPL v3 (see ../LICENSE).
- * Vendored NESLIB (neslib.h / neslib.sinc / display.sinc / crt0.s): zlib.
+ * Vendored NESLIB (neslib.h / neslib.sinc / crt0.s): zlib.
  *
  * Modes (11 total):
  *   - 1P Solo: Marathon, 40L Sprint, 2M Ultra, Dig Mode, Cheese Dig,
  *              Master 20G, Invisible Phantom, 4-Wide REN Trainer
  *   - VS/Boss: Kaartenheld Dungeon Gauntlet (4-stage Boss Rush),
- *              VS CPU Bot (Easy / Med / Hard), 2P Local Versus
+ *              VS CPU Bot (Easy / Med / Hard), Unified Multiplayer (2P-4P)
  *
  * Controls (Player 1 = Pad 1, Player 2 = Pad 2):
  *   Left / Right : Move (Apotris DAS=8, ARR=2)
@@ -51,6 +51,7 @@ extern unsigned char __fastcall__ fast_lock_and_scan(void);
 #pragma data-name(push, "ZEROPAGE")
 unsigned char oam_off;
 unsigned char oam_id;
+static unsigned char prev_oam_id;
 unsigned char zp_fo_wx, zp_fo_wy, zp_fo_tile, zp_fo_pal, zp_fo_off;
 signed char zp_fo_px, zp_fo_py;
 unsigned char *zp_grid;
@@ -211,8 +212,7 @@ const char gmode_names[GMODE_COUNT][11] = {
     "4-WIDE REN",
     "GAUNTLET  ",
     "VS CPU BOT",
-    "2P VERSUS ",
-    "4P BATTLE "
+    "MULTIPLAY "
 };
 
 const char solo_headers[8][19] = {
@@ -490,11 +490,14 @@ static void bot_reset(void) {
     unsigned char prev = cur_bank;
     bank_switch(1); bot_reset_b1(); bank_switch(prev);
 }
-static unsigned char bot_get_pad(Player *p) {
+static unsigned char bot_get_pad_slot(unsigned char idx, Player *p) {
     unsigned char res;
     unsigned char prev = cur_bank;
-    bank_switch(1); res = bot_get_pad_b1(p); bank_switch(prev);
+    bank_switch(1); res = bot_get_pad_slot_b1(idx, p); bank_switch(prev);
     return res;
+}
+static unsigned char bot_get_pad(Player *p) {
+    return bot_get_pad_slot(1, p);
 }
 
 
@@ -598,9 +601,57 @@ void draw_sprite_banner(unsigned char sx, unsigned char sy, const char *s, unsig
     }
 }
 
+static void step_active_players(void) {
+    unsigned char p1_seq = fp_ptrs[0]->piece_seq;
+    unsigned char p2_seq = fp_ptrs[1]->piece_seq;
+    unsigned char p1_in = pad1, p1_old = old1;
+    unsigned char p2_in = pad2, p2_old = old2;
+    unsigned char cpu1 = 0, cpu2 = 0;
+
+    if (mode == MODE_VERSUS) {
+        if (game_mode == GMODE_MULTI) {
+            if (EXT->fp_slot[EXT->mp_2p_idx[0]] == SLOT_CPU) cpu1 = 1;
+            if (EXT->fp_slot[EXT->mp_2p_idx[1]] == SLOT_CPU) cpu2 = 1;
+        } else {
+            cpu2 = 1; /* GMODE_VS_CPU or GMODE_GAUNTLET */
+        }
+    }
+
+    if (cpu1) {
+        if (fp_ptrs[0]->bag_count <= 7 || fp_ptrs[1]->bag_count <= 7 || (cpu2 && (frame_cnt & 1))) {
+            p1_in = 0;
+        } else {
+            p1_in = bot_get_pad_slot(0, fp_ptrs[0]);
+        }
+        p1_old = 0;
+    }
+    update_player(fp_ptrs[0], p1_in, p1_old, 1);
+
+    if (mode == MODE_VERSUS) {
+        if (cpu2) {
+            /* Never stack bot AI with P1 lock, dual-CPU think, or idle bag refill */
+            if (fp_ptrs[0]->piece_seq != p1_seq || fp_ptrs[0]->bag_count <= 7 ||
+                fp_ptrs[1]->bag_count <= 7 || (cpu1 && !(frame_cnt & 1))) {
+                p2_in = 0;
+            } else {
+                p2_in = bot_get_pad(fp_ptrs[1]);
+            }
+            p2_old = 0;
+        }
+        update_player(fp_ptrs[1], p2_in, p2_old, 2);
+    }
+
+    /* If a player just spawned/locked this frame, defer VRAM row flush 1 frame
+     * so lock + spawn + row flush never stack on the same VBlank! */
+    if (fp_ptrs[0]->piece_seq != p1_seq || fp_ptrs[1]->piece_seq != p2_seq) {
+        vram_len = 1; /* skip row/HUD flush this frame only (reset below!) */
+    }
+}
+
 /* ---------- Mode Transitions ---------- */
 
-static void start_game(void) {
+void start_game(void) {
+    unsigned char prev_b = cur_bank;
     unsigned char is_vs = (game_mode >= GMODE_GAUNTLET) ? 1 : 0;
     seed_entropy((unsigned char)(pad1 ^ frame_cnt));
     solo_result = 0;
@@ -624,6 +675,8 @@ static void start_game(void) {
     }
     if (game_mode == GMODE_GAUNTLET) {
         bot_level = boss_ai[EXT->gauntlet_stage & 3];
+    } else if (game_mode == GMODE_MULTI) {
+        bot_level = EXT->fp_bot_lvl;
     }
     bgm_stop();
     bgm_set_fast(0);
@@ -641,6 +694,7 @@ static void start_game(void) {
         prev_mode = MODE_SOLO;
         setup_solo_screen();
     }
+    bank_switch(prev_b);
 }
 
 unsigned char step_wrap(unsigned char v, unsigned char maxv, unsigned char right) {
@@ -712,8 +766,16 @@ void main(void) {
         oam_id = 0;
 
         if (mode != MODE_4P) {
-            pad1 = pad_poll(0);
-            pad2 = pad_poll(1);
+            if (mode == MODE_VERSUS && game_mode == GMODE_MULTI) {
+                unsigned char pi;
+                for (pi = 0; pi < 4; pi++) EXT->fp_olds[pi] = EXT->fp_pads[pi];
+                pad_poll4(EXT->fp_pads);
+                pad1 = EXT->fp_pads[EXT->mp_2p_idx[0]];
+                pad2 = EXT->fp_pads[EXT->mp_2p_idx[1]];
+            } else {
+                pad1 = pad_poll(0);
+                pad2 = pad_poll(1);
+            }
         }
 
         if (mode == MODE_SPLASH) {
@@ -754,7 +816,7 @@ void main(void) {
                 } else if (menu_choice == 1) {
                     if (game_mode == GMODE_VS_CPU) bot_level = step_wrap(bot_level, 2, right);
                     else if (game_mode == GMODE_GAUNTLET) EXT->gauntlet_stage = step_wrap(EXT->gauntlet_stage, 3, right);
-                    else if (game_mode != GMODE_4P) start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, right));
+                    else if (game_mode != GMODE_MULTI) start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, right));
                 } else {
                     bgm_choice = step_wrap(bgm_choice, 2, right);
                 }
@@ -762,7 +824,7 @@ void main(void) {
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & (PAD_START | PAD_A)) {
                 if (menu_choice < 4) {
-                    if (game_mode == GMODE_4P) {
+                    if (game_mode == GMODE_MULTI) {
                         mode = MODE_4P_SETUP;
                         bank_switch(1);
                         setup_4p_setup_b1();
@@ -854,6 +916,10 @@ void main(void) {
         } else if (mode == MODE_SOLO || mode == MODE_VERSUS) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
             unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
+            unsigned char pr0 = (mode == MODE_VERSUS && game_mode == GMODE_MULTI)
+                              ? (unsigned char)(EXT->fp_pads[0] & (unsigned char)~EXT->fp_olds[0])
+                              : pr1;
+            unsigned char p0_cur = (mode == MODE_VERSUS && game_mode == GMODE_MULTI) ? EXT->fp_pads[0] : pad1;
 
             if (countdown_tmr > 0) {
                 if (countdown_tmr == 75 || countdown_tmr == 55 || countdown_tmr == 35) {
@@ -863,18 +929,19 @@ void main(void) {
                     bgm_start(bgm_choice);
                 }
                 countdown_tmr--;
-            } else if ((pad1 & PAD_SELECT) && (pr1 & PAD_START)) {
+            } else if ((p0_cur & PAD_SELECT) && (pr0 & PAD_START)) {
                 /* Instant Quick-Restart (SELECT + START) */
                 start_game();
                 sfx_trigger(SFX_MENU);
                 continue;
-            } else if ((pr1 & PAD_START) || (game_mode == GMODE_VS_2P && (pr2 & PAD_START))) {
+            } else if ((pr0 & PAD_START) || (pr1 & PAD_START) ||
+                       (game_mode == GMODE_MULTI && (pr2 & PAD_START))) {
                 prev_mode = mode;
                 mode = MODE_PAUSE;
                 bgm_pause(1);
                 sfx_trigger(SFX_MENU);
             } else {
-                if (EXT->run_frames < 60000u) EXT->run_frames++;
+                if (EXT->run_frames < 0xFFFFFFFFUL) EXT->run_frames++;
 
                 /* Active Zone countdown in Solo */
                 if (mode == MODE_SOLO && EXT->zone_tmr > 0) {
@@ -904,27 +971,7 @@ void main(void) {
                     }
                 }
 
-                {
-                    unsigned char p1_seq = p1.piece_seq;
-                    unsigned char p2_seq = p2.piece_seq;
-                    update_player(&p1, pad1, old1, 1);
-                    if (mode == MODE_VERSUS) {
-                        if (game_mode == GMODE_VS_CPU || game_mode == GMODE_GAUNTLET) {
-                            /* Never stack bot AI with P1 lock or idle bag refill on the same frame */
-                            if (p1.piece_seq != p1_seq || p1.bag_count <= 7 || p2.bag_count <= 7) {
-                                pad2 = 0;
-                            } else {
-                                pad2 = bot_get_pad(&p2);
-                            }
-                        }
-                        update_player(&p2, pad2, old2, 2);
-                    }
-                    /* If a player just spawned/locked this frame, defer VRAM row flush 1 frame
-                     * so lock + spawn + row flush never stack on the same VBlank! */
-                    if (p1.piece_seq != p1_seq || p2.piece_seq != p2_seq) {
-                        vram_len = 1; /* skip row/HUD flush this frame only (reset below!) */
-                    }
-                }
+                step_active_players();
 
                 if (p1.over || (mode == MODE_VERSUS && p2.over)) {
                     prev_mode = mode;
@@ -935,6 +982,7 @@ void main(void) {
                     update_border_pal();
                     if (mode == MODE_VERSUS) {
                         unsigned char goal = set_goals[rec.opt_sets % 3];
+                        unsigned char vic = 0;
                         if (p1.over && p2.over) {
                             winner = 0;
                         } else if (p1.over) {
@@ -952,7 +1000,16 @@ void main(void) {
                         }
                         p1.dirty_hud = 1;
                         p2.dirty_hud = 1;
-                        bgm_start((winner == 1 || (game_mode == GMODE_VS_2P && winner == 2)) ? BGM_VICTORY : BGM_GAMEOVER);
+                        if (game_mode == GMODE_MULTI) {
+                            if (winner >= 1 && winner <= 2) {
+                                unsigned char ws = EXT->mp_2p_idx[winner - 1];
+                                unsigned char os = EXT->mp_2p_idx[2 - winner];
+                                vic = (EXT->fp_slot[ws] == SLOT_HUMAN || EXT->fp_slot[os] == SLOT_CPU) ? 1 : 0;
+                            }
+                        } else {
+                            vic = (winner == 1) ? 1 : 0;
+                        }
+                        bgm_start(vic ? BGM_VICTORY : BGM_GAMEOVER);
                     } else {
                         winner = 0;
                         bgm_start((solo_result != 0) ? BGM_VICTORY : BGM_GAMEOVER);
@@ -1014,7 +1071,7 @@ void main(void) {
         } else if (mode == MODE_PAUSE) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
             unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
-            if ((pr1 & PAD_START) || ((game_mode == GMODE_VS_2P || prev_mode == MODE_4P) && (pr2 & PAD_START))) {
+            if ((pr1 & PAD_START) || ((game_mode == GMODE_MULTI || prev_mode == MODE_4P) && (pr2 & PAD_START))) {
                 mode = prev_mode;
                 bgm_pause(0);
                 sfx_trigger(SFX_ACCEPT);
@@ -1051,7 +1108,7 @@ void main(void) {
                 if (prev_mode == MODE_4P) {
                     if (winner >= 1 && winner <= 4) {
                         unsigned char wi = (unsigned char)(winner - 1);
-                        pps_s[0] = EXT->fp_is_bot[wi] ? 'C' : 'P';
+                        pps_s[0] = (EXT->fp_slot[wi] == SLOT_CPU) ? 'C' : 'P';
                         pps_s[1] = (char)('0' + winner);
                         pps_s[2] = ' ';
                         if (EXT->match_over) {
@@ -1075,13 +1132,26 @@ void main(void) {
                         if (winner == 1 && EXT->match_over) draw_sprite_banner(96, 79, "DUNGEON!", 2);
                         else if (winner == 1)               draw_sprite_banner(96, 79, "NEXT FOE", 2);
                         else                                draw_sprite_banner(96, 79, "DEFEATED", 3);
+                    } else if (game_mode == GMODE_MULTI) {
+                        if (winner >= 1 && winner <= 2) {
+                            unsigned char ws = EXT->mp_2p_idx[winner - 1];
+                            pps_s[0] = (EXT->fp_slot[ws] == SLOT_CPU) ? 'C' : 'P';
+                            pps_s[1] = (char)('1' + ws);
+                            pps_s[2] = ' ';
+                            if (EXT->match_over) {
+                                pps_s[3]='C'; pps_s[4]='H'; pps_s[5]='A'; pps_s[6]='M'; pps_s[7]='P';
+                            } else {
+                                pps_s[3]='W'; pps_s[4]='I'; pps_s[5]='N'; pps_s[6]='S'; pps_s[7]='!';
+                            }
+                            pps_s[8] = 0;
+                            draw_sprite_banner(96, 79, pps_s, (winner == 1) ? 2 : 0);
+                        } else {
+                            draw_sprite_banner(104, 79, "DRAW!!", 1);
+                        }
                     } else if (winner == 1) {
                         draw_sprite_banner(96, 79, EXT->match_over ? "P1 CHAMP" : "P1 WINS!", 2);
                     } else if (winner == 2) {
-                        const char *w2 = (game_mode == GMODE_VS_CPU)
-                            ? (EXT->match_over ? "AI CHAMP" : "AI WINS!")
-                            : (EXT->match_over ? "P2 CHAMP" : "P2 WINS!");
-                        draw_sprite_banner(96, 79, w2, 0);
+                        draw_sprite_banner(96, 79, EXT->match_over ? "AI CHAMP" : "AI WINS!", 0);
                     } else {
                         draw_sprite_banner(104, 79, "DRAW!!", 1);
                     }
@@ -1100,7 +1170,15 @@ void main(void) {
             }
         }
 
-        oam_hide_rest(oam_id);
+        /* Only hide OAM slots that were visible last frame (~600 cycles saved/frame in 4P) */
+        if (oam_id < prev_oam_id) {
+            unsigned char oi = oam_id;
+            while (oi < prev_oam_id) {
+                OAM_MEM[oi] = 0xFF;
+                oi = (unsigned char)(oi + 4);
+            }
+        }
+        prev_oam_id = oam_id;
         vbuf_commit();
         old1 = pad1;
         old2 = pad2;

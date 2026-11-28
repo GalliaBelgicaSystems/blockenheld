@@ -29,7 +29,13 @@ static const unsigned char q_gx[4]    = {   8,  24,   8,  24 }; /* Garbage meter
 static const unsigned char q_hx[4]    = {  10,  26,  10,  26 }; /* HUD column X (6 tiles) */
 static const unsigned char q_hy[4]    = {   1,   1,  15,  15 }; /* Header row Y */
 
-static const char tgt_names[3][5] = { "ALL ", "NEXT", "RAND" };
+static const char tgt_names[3][6]  = { "ALL  ", "NEXT ", "RAND " };
+static const char slot_names[3][6] = { "HUMAN", "CPU  ", "OFF  " };
+
+/* Apotris 8.8 fixed-point gravity table mirrored in Bank 1 for zero-bank-switch idle ticks */
+static const unsigned int gravity_4p_b1[19] = {
+    4, 5, 7, 9, 12, 16, 23, 32, 45, 67, 99, 151, 236, 374, 604, 1001, 1692, 2926, 5120
+};
 
 /* 4x4 packed sprite tile base per piece (PT1 0x80..0xAF) matching flat Kaartenheld colors:
  *   0x80 (color 2): I=Water Blue, L=Card Gold, S=Forest Green, Z=Crimson Red
@@ -67,34 +73,44 @@ static void fp_divider_off(unsigned char x, unsigned char y, unsigned char len) 
     while (len--) vram_put(TILE_DIVIDER);
 }
 
-/* ---------- 4P Battle Setup Lobby Screen ---------- */
+/* ---------- Unified Multiplayer Setup Lobby Screen (2P / 3P / 4P) ---------- */
 
 static const unsigned char fp_setup_attrs[] = {
     6,2,20,2,1,  4,6,24,16,0,  4,20,24,2,1,  4,24,24,4,3,  0xFF
 };
 static const char fp_setup_texts[] =
-    "\x08\x03" "4P BATTLE SETUP\0"
+    "\x0A\x03" "MULTIPLAYER\0"
     "\x08\x07" "TARGET:\0"
     "\x08\x09" "P1:\0"
     "\x08\x0B" "P2:\0"
     "\x08\x0D" "P3:\0"
     "\x08\x0F" "P4:\0"
-    "\x08\x11" "BOT LV:\0"
+    "\x08\x11" "CPU LV:\0"
     "\x08\x13" "LEVEL:\0"
-    "\x08\x15" "START BATTLE!\0"
+    "\x08\x15" "START MATCH!\0"
     "\x04\x19" "L/R:EDIT  STA:GO B:BACK\0"
     "\xFF";
+
+static unsigned char mp_active_count(void) {
+    unsigned char i, cnt = 0;
+    for (i = 0; i < 4; i++) {
+        if (EXT->fp_slot[i] != SLOT_OFF) cnt++;
+    }
+    return cnt;
+}
 
 static void fp_ensure_defaults(void) {
     if (!EXT->fp_inited) {
         EXT->fp_target = TGT_ALL;
-        EXT->fp_is_bot[0] = 0; /* P1: HUMAN */
-        EXT->fp_is_bot[1] = 1; /* P2: BOT (toggle to HUMAN for 2P-4P!) */
-        EXT->fp_is_bot[2] = 1; /* P3: BOT */
-        EXT->fp_is_bot[3] = 1; /* P4: BOT */
+        EXT->fp_slot[0] = SLOT_HUMAN; /* P1: HUMAN */
+        EXT->fp_slot[1] = SLOT_HUMAN; /* P2: HUMAN (2P ready; toggle P3/P4 for 3P/4P!) */
+        EXT->fp_slot[2] = SLOT_OFF;   /* P3: OFF */
+        EXT->fp_slot[3] = SLOT_OFF;   /* P4: OFF */
         EXT->fp_bot_lvl = BOT_MED;
         EXT->fp_wins[0] = 0; EXT->fp_wins[1] = 0;
         EXT->fp_wins[2] = 0; EXT->fp_wins[3] = 0;
+        EXT->mp_2p_idx[0] = 0;
+        EXT->mp_2p_idx[1] = 1;
         EXT->fp_inited = 1;
     }
 }
@@ -107,7 +123,7 @@ void setup_4p_setup_b1(void) {
     fp_divider_off(4, 23, 24);
     draw_text_list(fp_setup_texts);
     ppu_on_all();
-    EXT->opt_sel = 0;
+    EXT->opt_sel = 1; /* Start cursor on P1 so players can configure slots immediately */
     EXT->opt_dirty = 1;
 }
 
@@ -123,17 +139,32 @@ static void update_4p_setup_vbuf(void) {
         }
         EXT->opt_dirty = 2;
     } else if (EXT->opt_dirty == 2) {
-        vbuf_str(17, 7, tgt_names[EXT->fp_target % 3], 4);
-        vbuf_str(17, 9, EXT->fp_is_bot[0] ? "BOT  " : "HUMAN", 5);
-        vbuf_str(17, 11, EXT->fp_is_bot[1] ? "BOT  " : "HUMAN", 5);
+        if (mp_active_count() <= 2) {
+            vbuf_str(17, 7, "2P VS", 5);
+        } else {
+            vbuf_str(17, 7, tgt_names[EXT->fp_target % 3], 5);
+        }
+        vbuf_str(17, 9, slot_names[EXT->fp_slot[0] % 3], 5);
+        vbuf_str(17, 11, slot_names[EXT->fp_slot[1] % 3], 5);
         EXT->opt_dirty = 3;
     } else {
-        vbuf_str(17, 13, EXT->fp_is_bot[2] ? "BOT  " : "HUMAN", 5);
-        vbuf_str(17, 15, EXT->fp_is_bot[3] ? "BOT  " : "HUMAN", 5);
+        vbuf_str(17, 13, slot_names[EXT->fp_slot[2] % 3], 5);
+        vbuf_str(17, 15, slot_names[EXT->fp_slot[3] % 3], 5);
         vbuf_str(17, 17, bot_names[EXT->fp_bot_lvl % 3], 4);
         fmt_u16(start_level, buf, 2);
         vbuf_str(17, 19, buf, 2);
         EXT->opt_dirty = 0;
+    }
+}
+
+static void mp_cycle_slot(unsigned char idx, unsigned char right) {
+    unsigned char cur = EXT->fp_slot[idx];
+    unsigned char act = mp_active_count();
+    /* Keep at least 2 active players: if only 2 are active and this slot is active, toggle HUMAN/CPU */
+    if (act <= 2 && cur != SLOT_OFF) {
+        EXT->fp_slot[idx] = (cur == SLOT_HUMAN) ? SLOT_CPU : SLOT_HUMAN;
+    } else {
+        EXT->fp_slot[idx] = step_wrap(cur, 2, right);
     }
 }
 
@@ -146,22 +177,38 @@ void step_4p_setup_b1(void) {
     } else if (pr1 & (PAD_LEFT | PAD_RIGHT)) {
         unsigned char r = (pr1 & PAD_RIGHT) ? 1 : 0;
         switch (EXT->opt_sel) {
-            case 0: EXT->fp_target = step_wrap(EXT->fp_target, 2, r); break;
-            case 1: EXT->fp_is_bot[0] ^= 1; break;
-            case 2: EXT->fp_is_bot[1] ^= 1; break;
-            case 3: EXT->fp_is_bot[2] ^= 1; break;
-            case 4: EXT->fp_is_bot[3] ^= 1; break;
+            case 0:
+                if (mp_active_count() >= 3) EXT->fp_target = step_wrap(EXT->fp_target, 2, r);
+                break;
+            case 1: mp_cycle_slot(0, r); break;
+            case 2: mp_cycle_slot(1, r); break;
+            case 3: mp_cycle_slot(2, r); break;
+            case 4: mp_cycle_slot(3, r); break;
             case 5: EXT->fp_bot_lvl = step_wrap(EXT->fp_bot_lvl, 2, r); break;
             case 6: start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, r)); break;
         }
         EXT->opt_dirty = 1;
         sfx_trigger(SFX_MENU);
     } else if ((pr1 & PAD_START) || ((pr1 & PAD_A) && EXT->opt_sel == 7)) {
+        unsigned char act = mp_active_count();
         EXT->fp_wins[0] = 0; EXT->fp_wins[1] = 0;
         EXT->fp_wins[2] = 0; EXT->fp_wins[3] = 0;
+        wins1 = 0; wins2 = 0;
         EXT->match_over = 0;
         sfx_trigger(SFX_ACCEPT);
-        start_4p_game_b1();
+        if (act <= 2) {
+            unsigned char i, n = 0;
+            for (i = 0; i < 4 && n < 2; i++) {
+                if (EXT->fp_slot[i] != SLOT_OFF) {
+                    EXT->mp_2p_idx[n] = i;
+                    n++;
+                }
+            }
+            bot_level = EXT->fp_bot_lvl;
+            start_game();
+        } else {
+            start_4p_game_b1();
+        }
         return;
     } else if (pr1 & PAD_B) {
         go_menu_sfx();
@@ -180,6 +227,18 @@ static void draw_4p_quad_off(unsigned char idx) {
     unsigned char hy = q_hy[idx];
     unsigned char r;
     char lbl[7];
+
+    if (EXT->fp_slot[idx] == SLOT_OFF) {
+        lbl[0] = 'P';
+        lbl[1] = (char)('1' + idx);
+        lbl[2] = ' ';
+        lbl[3] = 'O';
+        lbl[4] = 'F';
+        lbl[5] = 'F';
+        lbl[6] = 0;
+        text_off((unsigned char)(wx + 2), (unsigned char)(wy + 4), lbl);
+        return;
+    }
 
     /* Well + uniform frame (Pal 2 across cols wx-2..wx+5 so L/R/T/B frame matches 100%) */
     attr_rect((unsigned char)(wx - 2), (unsigned char)(wy - 1), 8, 12, 2);
@@ -212,7 +271,7 @@ static void draw_4p_quad_off(unsigned char idx) {
     put_off(gx, (unsigned char)(wy + 9), TILE_BAR_EB);
 
     /* Header & labels (5 chars -> clean 1-tile right margin on P2/P4!) */
-    lbl[0] = EXT->fp_is_bot[idx] ? 'C' : 'P';
+    lbl[0] = (EXT->fp_slot[idx] == SLOT_CPU) ? 'C' : 'P';
     lbl[1] = (char)('1' + idx);
     lbl[2] = ':';
     lbl[3] = (char)('0' + (EXT->fp_wins[idx] / 10));
@@ -222,7 +281,7 @@ static void draw_4p_quad_off(unsigned char idx) {
     text_off(hx, wy, "NEXT");
     text_off(hx, (unsigned char)(wy + 4), "HOLD");
     text_off(hx, (unsigned char)(wy + 8), "L:000");
-    text_off(hx, (unsigned char)(wy + 9), EXT->fp_is_bot[idx] ? "BOT  " : "HUM  ");
+    text_off(hx, (unsigned char)(wy + 9), (EXT->fp_slot[idx] == SLOT_CPU) ? "CPU  " : "HUM  ");
 }
 
 static void setup_4p_screen(void) {
@@ -236,7 +295,7 @@ static void setup_4p_screen(void) {
     attr_rect(24, 12, 8, 2, 1);
     text_off(8, 13, "TGT:");
     text_off(12, 13, tgt_names[EXT->fp_target % 3]);
-    text_off(24, 13, "4P MODE");
+    text_off(24, 13, (mp_active_count() == 3) ? "3P MODE" : "4P MODE");
 
     attr_flush_off();
     ppu_on_all();
@@ -391,7 +450,7 @@ static void fp_queue_garb(unsigned char target, unsigned char amt) {
     sum = (unsigned char)(p->garb_total + amt);
     p->garb_total = (sum > 20) ? 20 : sum;
     p->dirty_garb = 1;
-    if (!EXT->fp_is_bot[target]) sfx_trigger(SFX_GARBAGE);
+    if (EXT->fp_slot[target] == SLOT_HUMAN) sfx_trigger(SFX_GARBAGE);
 }
 
 static void send_4p_garbage(unsigned char attacker, unsigned char atk) {
@@ -414,7 +473,10 @@ static void send_4p_garbage(unsigned char attacker, unsigned char atk) {
         unsigned char alive[3];
         unsigned char cnt = 0;
         for (j = 0; j < 4; j++) {
-            if (j != attacker && !fp_ptrs[j]->over) alive[cnt++] = j;
+            if (j != attacker && !fp_ptrs[j]->over) {
+                alive[cnt] = j;
+                cnt++;
+            }
         }
         if (cnt > 0) {
             target = alive[rnd8(cnt)];
@@ -445,7 +507,12 @@ void start_4p_game_b1(void) {
     bot4_reset_b1();
 
     for (i = 0; i < 4; i++) {
-        init_player(fp_ptrs[i], start_level);
+        if (EXT->fp_slot[i] == SLOT_OFF) {
+            memset(fp_ptrs[i], 0, sizeof(Player));
+            fp_ptrs[i]->over = 1;
+        } else {
+            init_player(fp_ptrs[i], start_level);
+        }
         EXT->fp_pads[i] = 0;
         EXT->fp_olds[i] = 0;
     }
@@ -483,7 +550,7 @@ void step_4p_game_b1(void) {
         last_alive = 0;
         for (i = 0; i < 4; i++) {
             unsigned char p_in, p_old, seq_before, clr_before;
-            if (!EXT->fp_is_bot[i] &&
+            if ((EXT->fp_slot[i] == SLOT_HUMAN || i == 0) &&
                 ((EXT->fp_pads[i] & (unsigned char)~EXT->fp_olds[i]) & PAD_START)) {
                 prev_mode = MODE_4P;
                 mode = MODE_PAUSE;
@@ -499,8 +566,8 @@ void step_4p_game_b1(void) {
             seq_before = zp_p4->piece_seq;
             clr_before = zp_p4->clear_timer;
 
-            /* Never stack two 6k-cycle line-clear collapses or a collapse with 2 simultaneous moves! */
-            if (any_lock || moved_cnt >= 2) {
+            /* Never stack a line-clear collapse or gravity lock with another lock or move! */
+            if (any_lock || moved_cnt >= 1) {
                 if (clr_before == 1) {
                     alive++;
                     last_alive = (unsigned char)(i + 1);
@@ -511,7 +578,7 @@ void step_4p_game_b1(void) {
                 }
             }
 
-            if (EXT->fp_is_bot[i]) {
+            if (EXT->fp_slot[i] == SLOT_CPU) {
                 /* ALL 4 bots act simultaneously! Only defer a 3rd same-16ms move or move+drop by 1 frame (16ms). */
                 p_in = bot4_act_pad_b1(i, zp_p4);
                 if (p_in && (any_lock ||
@@ -526,6 +593,24 @@ void step_4p_game_b1(void) {
                 p_in = EXT->fp_pads[i];
                 p_old = EXT->fp_olds[i];
                 if (p_in & (unsigned char)~p_old) moved_cnt++;
+            }
+
+            if (!p_in && !p_old && !clr_before && zp_p4->y < zp_p4->ghost_y && !zp_p4->das_dir) {
+                unsigned int ng = zp_p4->grav_acc + gravity_4p_b1[(unsigned char)(zp_p4->level - 1)];
+                if (ng < 256u) {
+                    zp_p4->grav_acc = ng;
+                    if (zp_p4->garb_total > 0) {
+                        zp_grid  = zp_p4->garb_amt;
+                        zp_dirty = zp_p4->garb_tmr;
+                        if (zp_grid[0] && zp_dirty[0]) zp_dirty[0]--;
+                        if (zp_grid[1] && zp_dirty[1]) zp_dirty[1]--;
+                        if (zp_grid[2] && zp_dirty[2]) zp_dirty[2]--;
+                        if (zp_grid[3] && zp_dirty[3]) zp_dirty[3]--;
+                    }
+                    alive++;
+                    last_alive = (unsigned char)(i + 1);
+                    continue;
+                }
             }
 
             update_player(zp_p4, p_in, p_old, (unsigned char)(i + 1));

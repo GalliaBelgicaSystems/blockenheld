@@ -82,9 +82,9 @@
           shellHook = ''
             export NESLIB_DIR="${neslib}/share/neslib"
             echo "NES dev shell — cc65 $(cc65 --version 2>&1 | head -n1)"
-            echo "NESLIB: $NESLIB_DIR (vendored as ./neslib.h, ./neslib.sinc, ./display.sinc, ./crt0.s)"
-            echo "Build:  make  →  build/Blockenheld.nes"
-            echo "Test:   fceux build/Blockenheld.nes  |  mesen build/Blockenheld.nes"
+            echo "NESLIB: $NESLIB_DIR (vendored as ./neslib.h, ./neslib.sinc, ./crt0.s)"
+            echo "Build:  make  →  build/Blockenheld.nes (make dist → dist/Blockenheld.nes)"
+            echo "Test:   fceux build/Blockenheld.nes  |  Mesen build/Blockenheld.nes  |  make test"
           '';
         };
       }

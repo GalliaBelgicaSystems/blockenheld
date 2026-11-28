@@ -1,6 +1,6 @@
 # Porting Notes — Apotris → Blockenheld (NES)
 
-* **Upstream Source:** [Apotris](https://gitea.com/akouzoukos/apotris) (<https://apotris.com>) by akouzoukos and contributors
+* **Upstream Source:** [Apotris](https://gitea.com/akouzoukos/apotris) (<https://apotris.com>) by akouzoukos and contributors (pinned commit `58170776db8df93cb4e575501692939dea34f085`)
 * **License:** GNU AGPL v3 (see [LICENSE](LICENSE))
 
 ## Licensing
@@ -26,10 +26,10 @@ Apotris's third-party tracker music (`.mod`/`.it`) and multiboot `.vgm`/`.wav` s
 * **Versus Garbage System** (`source/blockEngine.cpp` `garbageQueue`): 4-slot fixed garbage queue per player with 60-frame grace timer, incoming garbage cancelling on line clears, live vertical garbage meter, and clustered-hole rising rows.
 * **CPU Bot (`src/bot.c`):** Lightweight incremental 6502 heuristic bot inspired by `source/bot.cpp` — time-sliced placement evaluation (clears, holes, landing depth, surface bumpiness) at locked 60.0 FPS across both VS CPU Bot and 4-Player Battle (up to 4 simultaneous HARD Bots), with EASY / MED / HARD pacing.
 
-### 2. Visual Assets (`tools/convert_apotris_chr.py` → `assets/tiles.chr`)
-Converted from upstream [Apotris](https://gitea.com/akouzoukos/apotris) `sprites/` (plus Gallia Belgica Systems studio boot logo and Kaartenheld assets) into an 8 KB NES 2bpp CHR-ROM:
+### 2. Visual Assets (`tools/convert_apotris_chr.py` → `assets/tiles.chr`, via `make assets`)
+Converted from the four vendored [Apotris](https://gitea.com/akouzoukos/apotris) sprites in `assets/apotris/` (see [assets/apotris/ATTRIBUTION.md](assets/apotris/ATTRIBUTION.md)), plus Gallia Belgica Systems studio boot logo and Kaartenheld assets (`assets/palette.txt`, `assets/intrepid.png`, `assets/menu_cursor.png`), into an 8 KB NES 2bpp CHR-ROM:
 * **Font:** `assets/intrepid.png` (8×8 ASCII `' '..'_'`) alongside Apotris overlays.
-* **Blocks & UI:** Flat *Kaartenheld* card-style 8×8 tiles (`0x80..0x87`) and 4×4 quarter-tiles (`0xD0..0xF2`), `03blockGrid.png`, `05frameTexture.png`, `08barTexture.png`, `04blockClear.png`, `15blockShadow3.png`, `02blockShadow.png`.
+* **Blocks & UI:** Flat *Kaartenheld* card-style 8×8 tiles (`0x80..0x87`) and 4×4 quarter-tiles (`0xD0..0xF2`), plus vendored Apotris overlays `08barTexture.png`, `04blockClear.png`, `15blockShadow3.png`, `02blockShadow.png`.
 * **Boot Splash:** `assets/gallia_belgica_systems.png` (tiles `0x90..0xC6`).
 
 ### 3. Audio & NES Hardware Adaptations

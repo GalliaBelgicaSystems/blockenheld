@@ -79,28 +79,38 @@ static unsigned char bot_drive_act(BotState *b, Player *p, unsigned char lvl) {
     return fast_bot_act(lvl);
 }
 
-/* ---------- 2P VS CPU / Dungeon Gauntlet Bot ---------- */
+/* ---------- 2P VS CPU / Dungeon Gauntlet / 2P Multiplayer Bots ---------- */
 
 void bot_reset_b1(void) {
+    bot_init_one(0);
     bot_init_one(1);
 }
 
-unsigned char bot_get_pad_b1(Player *p) {
+unsigned char bot_get_pad_slot_b1(unsigned char idx, Player *p) {
+    unsigned char lvl = (game_mode == GMODE_MULTI) ? EXT->fp_bot_lvl : bot_level;
     if (p->over || p->clear_timer > 0) return 0;
-    if (cur_bot_idx != 1) {
-        zp_grid = (unsigned char *)bot_ptrs[1];
+    if (cur_bot_idx != idx) {
+        if (cur_bot_idx < 4) {
+            zp_grid = (unsigned char *)bot_ptrs[cur_bot_idx];
+            fast_bot_copy(0);
+        }
+        zp_grid = (unsigned char *)bot_ptrs[idx];
         fast_bot_copy(1);
-        cur_bot_idx = 1;
+        cur_bot_idx = idx;
     }
     if (p->piece_seq != cur_bot.last_seq) {
         bot_begin_scan_cur(p);
         return 0;
     }
     if (cur_bot.phase == BOT_SCAN || cur_bot.phase == BOT_THINK) {
-        bot_think_cur(p, bot_level, (bot_level == BOT_HARD) ? 4 : 3);
+        bot_think_cur(p, lvl, (lvl == BOT_HARD) ? 4 : 3);
         return 0;
     }
-    return bot_drive_act(&cur_bot, p, bot_level);
+    return bot_drive_act(&cur_bot, p, lvl);
+}
+
+unsigned char bot_get_pad_b1(Player *p) {
+    return bot_get_pad_slot_b1(1, p);
 }
 
 /* ---------- 4P Simultaneous Multi-Bot AI ---------- */
@@ -120,7 +130,7 @@ unsigned char bot4_think_tick_b1(unsigned char budget) {
     /* Validate currently pinned bot */
     if (cur_bot_idx < 4) {
         p = fp_ptrs[cur_bot_idx];
-        if (!EXT->fp_is_bot[cur_bot_idx] || p->over || p->clear_timer > 0 || p->piece_seq != cur_bot.last_seq) {
+        if (EXT->fp_slot[cur_bot_idx] != SLOT_CPU || p->over || p->clear_timer > 0 || p->piece_seq != cur_bot.last_seq) {
             cur_bot_idx = 255;
         }
     }
@@ -130,7 +140,7 @@ unsigned char bot4_think_tick_b1(unsigned char budget) {
         for (k = 0; k < 4; k++) {
             BotState *b;
             idx = (unsigned char)((EXT->fp_bot_turn + k) & 3);
-            if (!EXT->fp_is_bot[idx]) continue;
+            if (EXT->fp_slot[idx] != SLOT_CPU) continue;
             p = fp_ptrs[idx];
             if (p->over || p->clear_timer > 0 || p->bag_count <= 7) continue;
             b = bot_ptrs[idx];

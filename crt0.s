@@ -1,14 +1,6 @@
 ; Startup code for cc65 and Shiru's NES library
 ; based on code by Groepaz/Hitmen <groepaz@gmx.net>, Ullrich von Bassewitz <uz@cc65.org>
-
-
-FT_DPCM_OFF			= $c000		;$c000..$ffc0, 64-byte steps
-FT_SFX_STREAMS			= 4		;number of sound effects played at once, 1..4
-
-.define FT_DPCM_ENABLE  0			;undefine to exclude all DMC code
-.define FT_SFX_ENABLE   1			;undefine to exclude all sound effects code
-
-
+; Note: FamiTone2 is omitted; audio is driven from the main loop via src/sfx.h.
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
@@ -26,14 +18,6 @@ FT_SFX_STREAMS			= 4		;number of sound effects played at once, 1..4
 	.import NES_MAPPER,NES_PRG_BANKS,NES_CHR_BANKS,NES_MIRRORING
 
 	.include "zeropage.inc"
-
-
-
-FT_BASE_ADR		=$0100	;page in RAM, should be $xx00
-
-.define FT_THREAD       1	;undefine if you call sound effects in the same thread as sound update
-.define FT_PAL_SUPPORT	1   ;undefine to exclude PAL support
-.define FT_NTSC_SUPPORT	1   ;undefine to exclude NTSC support
 
 
 PPU_CTRL	=$2000
@@ -241,19 +225,6 @@ detectNTSC:
 
 	jsr _ppu_off
 
-.ifdef USE_FAMITONE
-	ldx #<music_data
-	ldy #>music_data
-	lda <NTSC_MODE
-	jsr FamiToneInit
-
-.if(FT_SFX_ENABLE)
-	ldx #<sounds_data
-	ldy #>sounds_data
-	jsr FamiToneSfxInit
-.endif
-.endif
-
 	lda #$fd
 	sta <RAND_SEED
 	sta <RAND_SEED+1
@@ -264,10 +235,6 @@ detectNTSC:
 	sta PPU_OAM_ADDR
 
 	jmp _main			;no parameters
-
-.ifdef USE_NESLIB_EXTRAS
-	.include "display.sinc"
-.endif
 
 	.include "neslib.sinc"
 
@@ -1261,10 +1228,27 @@ _fast_bot_copy:
 
 ; Fast shift_well_up_n: shifts zp_grid up by A rows (1..19) in ONE pass (~2,000 cycles!)
 ; Input: A = rows (1..19), zp_grid = p->grid
+; unsigned char __fastcall__ fast_shift_up(unsigned char rows);
+; Shifts well up by `rows`, fills bottom `rows` with GARBAGE (8),
+; and returns 1 if any cell in top `rows` was non-empty (ceiling top-out).
+; Preserves: _zp_grid. Clobbers: TEMP+0..TEMP+4, A, X, Y.
 _fast_shift_up:
 	tax
 	lda _row_off,x     ; byte offset = rows * 10
 	sta <TEMP+2
+	ldy #0
+	sty <TEMP+4        ; over_flag = 0
+@su_chk:
+	lda (_zp_grid),y
+	beq @su_chk_ok
+	lda #1
+	sta <TEMP+4
+	bne @su_chk_done
+@su_chk_ok:
+	iny
+	cpy <TEMP+2
+	bne @su_chk
+@su_chk_done:
 	lda #200
 	sec
 	sbc <TEMP+2        ; count = 200 - rows*10
@@ -1283,6 +1267,14 @@ _fast_shift_up:
 	iny
 	cpy <TEMP+3
 	bne @su_lp
+	lda #8             ; GARBAGE cell value
+@su_fill:
+	sta (_zp_grid),y
+	iny
+	cpy #200
+	bne @su_fill
+	lda <TEMP+4
+	ldx #0
 	rts
 
 ; Fast line-clear grid collapse (~2,600 cycles vs ~25,000!)
@@ -1357,16 +1349,6 @@ _mmc1_set_bank:
 	lsr a
 	sta $e000
 	rts
-
-.segment "RODATA"
-
-music_data:
-;	.include "music.sinc"
-
-.if(FT_SFX_ENABLE)
-sounds_data:
-;	.include "sounds.sinc"
-.endif
 
 .segment "CHARS"
 	.incbin "assets/tiles.chr"

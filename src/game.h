@@ -41,9 +41,13 @@
 #define GMODE_4WIDE    7
 #define GMODE_GAUNTLET 8
 #define GMODE_VS_CPU   9
-#define GMODE_VS_2P    10
-#define GMODE_4P       11
-#define GMODE_COUNT    12
+#define GMODE_MULTI    10
+#define GMODE_COUNT    11
+
+/* Multiplayer slot configuration (each of P1..P4 in unified Multiplayer lobby) */
+#define SLOT_HUMAN 0
+#define SLOT_CPU   1
+#define SLOT_OFF   2
 
 #define SPLASH_FRAMES    150
 #define SPRINT_GOAL      40
@@ -232,14 +236,14 @@ typedef struct {
     unsigned char zone_lines;     /* stacked rows in Zone */
     unsigned char gauntlet_stage; /* 0=SLIME, 1=GOBLIN, 2=MIMIC, 3=BOSS */
     unsigned char match_over;     /* 1 = set winner or gauntlet complete */
-    unsigned int  run_frames;
+    unsigned long run_frames;
     unsigned int  p1_pieces;
     unsigned char pps10;          /* PPS * 10 */
     unsigned char best_combo;
     unsigned char irs_pad;        /* current controller state for IRS/IHS */
-    /* 4-Player Battle Mode configuration & state */
+    /* Unified Multiplayer (2P/3P/4P) configuration & state */
     unsigned char fp_target;      /* 0=ALL, 1=NEXT, 2=RAND */
-    unsigned char fp_is_bot[4];   /* 0=HUMAN, 1=BOT */
+    unsigned char fp_slot[4];     /* 0=HUMAN, 1=CPU, 2=OFF */
     unsigned char fp_bot_lvl;     /* 0=EASY, 1=MED, 2=HARD */
     unsigned char fp_wins[4];     /* round wins P1..P4 */
     unsigned char fp_pads[4];     /* current frame controller state */
@@ -248,7 +252,8 @@ typedef struct {
     unsigned char fp_bot_turn;    /* 0..3 round-robin AI think */
     unsigned char fp_cur_idx;     /* 0..3 active player in update_player */
     unsigned char fp_pending_atk; /* outgoing garbage from lock_piece */
-    unsigned char fp_inited;      /* 1 once default 4P setup initialized */
+    unsigned char fp_inited;      /* 1 once default Multiplayer setup initialized */
+    unsigned char mp_2p_idx[2];   /* active slot indices (0..3) in 2P full-size VS */
 } ExtState;
 
 /* Per-bot incremental AI state (4 instances in WRAM $6600) */
@@ -267,8 +272,9 @@ typedef struct {
 } BotState;
 
 /* WRAM ($6000-$7FFF) memory map */
-#define SRAM_RECORDS ((volatile unsigned char *)0x6000)
-#define REC          (*(Records *)0x6040)
+#define SRAM_RECORDS     ((volatile unsigned char *)0x6000) /* Primary checksummed save slot */
+#define SRAM_RECORDS_BAK ((volatile unsigned char *)0x7F00) /* Redundant backup save slot */
+#define REC              (*(Records *)0x6040)
 #define rec          REC
 #define EXT          ((ExtState *)0x6080)
 #define FP_P         ((Player *)0x6100)     /* 4 x 287 B = 1,148 B ($6100..$657B) */
@@ -352,7 +358,7 @@ extern void __fastcall__ fast_qpiece_oam(void);
 extern void __fastcall__ fast_qpiece_pair(unsigned char opt_ghost);
 extern void __fastcall__ fast_flush_qrow(void);
 extern unsigned char __fastcall__ fast_collision(void);
-extern void __fastcall__ fast_shift_up(unsigned char rows);
+extern unsigned char __fastcall__ fast_shift_up(unsigned char rows);
 extern void __fastcall__ fast_collapse_rows(unsigned char clear_cnt);
 extern void __fastcall__ fast_bot_scan(unsigned char start_row);
 extern signed int __fastcall__ fast_bot_eval(void);
@@ -399,6 +405,7 @@ void mark_all_rows_dirty(Player *p);
 void draw_sprite_banner(unsigned char sx, unsigned char sy, const char *s, unsigned char pal);
 void update_border_pal(void);
 void go_menu_sfx(void);
+void start_game(void);
 
 /* Bank 0 functions (src/sfx.c & src/screens.c) */
 void sfx_init_b0(void);
@@ -426,6 +433,7 @@ void draw_menu_nav_hints(unsigned char y1);
 
 /* Bank 1 functions (src/bot.c & src/mode4p.c) */
 void bot_reset_b1(void);
+unsigned char bot_get_pad_slot_b1(unsigned char idx, Player *p);
 unsigned char bot_get_pad_b1(Player *p);
 void bot4_reset_b1(void);
 unsigned char bot4_think_tick_b1(unsigned char budget);

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Convert Apotris 8x8 sprites (https://gitea.com/akouzoukos/apotris) into an 8 KB NES
-2bpp CHR-ROM (assets/tiles.chr) for Blockenheld (Kaartenheld Universe / Apotris NES Port).
+Convert vendored Apotris 8x8 sprites (assets/apotris/, from
+https://gitea.com/akouzoukos/apotris @ 58170776db8df93cb4e575501692939dea34f085)
+and Kaartenheld / Gallia Belgica Systems assets into an 8 KB NES 2bpp CHR-ROM
+(assets/tiles.chr) for Blockenheld (Kaartenheld Universe / Apotris NES Port).
 
-Source assets: Apotris (https://gitea.com/akouzoukos/apotris)
+Source assets: Apotris (https://gitea.com/akouzoukos/apotris, see assets/apotris/ATTRIBUTION.md)
 License: GNU AGPL v3 (see ../LICENSE).
 """
 
@@ -12,7 +14,7 @@ import sys
 from PIL import Image
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APOTRIS_SPRITES = os.path.join(os.path.dirname(REPO_ROOT), "apotris", "sprites")
+APOTRIS_SPRITES = os.path.join(REPO_ROOT, "assets", "apotris")
 INTREPID_PNG = os.path.join(REPO_ROOT, "assets", "intrepid.png")
 CURSOR_PNG = os.path.join(REPO_ROOT, "assets", "menu_cursor.png")
 SPLASH_PNG = os.path.join(REPO_ROOT, "assets", "gallia_belgica_systems.png")

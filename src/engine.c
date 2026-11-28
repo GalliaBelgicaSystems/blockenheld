@@ -116,7 +116,7 @@ static void update_ghost_zp(void) {
     zp_p->ghost_y = zp_fo_py;
 }
 
-/* ---------- Persistent High Scores (RAM + Battery SRAM $6000) ---------- */
+/* ---------- Persistent High Scores (RAM + Dual-Copy Battery SRAM $6000 / $7F00) ---------- */
 
 static unsigned char rec_calc_cksum(const unsigned char *raw) {
     unsigned char i, s = 0x5Au;
@@ -127,14 +127,28 @@ static unsigned char rec_calc_cksum(const unsigned char *raw) {
     return s;
 }
 
-void rec_save_sram_b2(void) {
+static void rec_write_slot(volatile unsigned char *dst, const unsigned char *src) {
     unsigned char i;
+    for (i = 0; i < (unsigned char)sizeof(Records); i++) {
+        dst[i] = src[i];
+    }
+}
+
+static unsigned char rec_read_slot(const volatile unsigned char *src) {
+    unsigned char i;
+    for (i = 0; i < (unsigned char)sizeof(Records); i++) {
+        vram_buf[i] = src[i];
+    }
+    return (vram_buf[0] == 'B' && vram_buf[1] == 'K' && vram_buf[2] == 'H' && vram_buf[3] == '2' &&
+            vram_buf[sizeof(Records) - 1] == rec_calc_cksum(vram_buf)) ? 1 : 0;
+}
+
+void rec_save_sram_b2(void) {
     const unsigned char *src = (const unsigned char *)&rec;
     rec.magic[0] = 'B'; rec.magic[1] = 'K'; rec.magic[2] = 'H'; rec.magic[3] = '2';
     rec.checksum = rec_calc_cksum(src);
-    for (i = 0; i < (unsigned char)sizeof(Records); i++) {
-        SRAM_RECORDS[i] = src[i];
-    }
+    rec_write_slot(SRAM_RECORDS, src);
+    rec_write_slot(SRAM_RECORDS_BAK, src);
 }
 
 static void rec_init_opts(void) {
@@ -166,14 +180,24 @@ void rec_reset_all_b2(void) {
 }
 
 void rec_load_sram_b2(void) {
-    unsigned char i;
-    for (i = 0; i < (unsigned char)sizeof(Records); i++) {
-        vram_buf[i] = SRAM_RECORDS[i];
-    }
-    if (vram_buf[0] == 'B' && vram_buf[1] == 'K' && vram_buf[2] == 'H' && vram_buf[3] == '2' &&
-        vram_buf[sizeof(Records) - 1] == rec_calc_cksum(vram_buf)) {
+    if (rec_read_slot(SRAM_RECORDS)) {
         memcpy(&rec, vram_buf, sizeof(Records));
-        if (rec.opt_das < 6 || rec.opt_das > 12) rec_init_opts();
+        if (rec.opt_das < 6 || rec.opt_das > 12) {
+            rec_init_opts();
+            rec_save_sram_b2();
+        } else {
+            /* Populate/repair redundant backup copy at $7F00 */
+            rec_write_slot(SRAM_RECORDS_BAK, (const unsigned char *)&rec);
+        }
+    } else if (rec_read_slot(SRAM_RECORDS_BAK)) {
+        memcpy(&rec, vram_buf, sizeof(Records));
+        if (rec.opt_das < 6 || rec.opt_das > 12) {
+            rec_init_opts();
+            rec_save_sram_b2();
+        } else {
+            /* Repair corrupted primary copy at $6000 from valid backup */
+            rec_write_slot(SRAM_RECORDS, (const unsigned char *)&rec);
+        }
     } else {
         rec.opt_das = 0;
         rec_reset_all_b2();
@@ -181,13 +205,11 @@ void rec_load_sram_b2(void) {
 }
 
 static void calc_pps(void) {
-    unsigned int num, den;
+    unsigned long num, den;
     unsigned char res = 0;
-    den = (EXT->run_frames < 60u) ? 60u : EXT->run_frames;
-    /* pps10 = (p1_pieces * 600) / run_frames; scale down by 8 to keep 16-bit */
-    num = (unsigned int)(EXT->p1_pieces * 75u);
-    den = (unsigned int)(den >> 3);
-    if (den == 0) den = 1;
+    den = (EXT->run_frames < 60UL) ? 60UL : EXT->run_frames;
+    /* pps10 = (p1_pieces * 600) / run_frames; 32-bit avoids 16-bit wraparound */
+    num = (unsigned long)EXT->p1_pieces * 600UL;
     while (num >= den && res < 99) {
         num -= den;
         res++;
@@ -403,6 +425,8 @@ static void spawn_piece(void) {
 
 void init_player_b2(Player *p, unsigned char lvl) {
     memset(p, 0, sizeof(Player));
+    if (lvl < 1) lvl = 1;
+    if (lvl > 19) lvl = 19;
     p->level = lvl;
     p->held = 255;
     p->combo = -1;
@@ -417,7 +441,9 @@ void init_player_b2(Player *p, unsigned char lvl) {
             p->grid[row_off[H - 1] + 3] = 1;
             p->grid[row_off[H - 1] + 4] = 1;
             p->grid[row_off[H - 1] + 5] = 1;
-        } else if (game_mode == GMODE_VS_2P && rec.opt_hdcp > 0) {
+        } else if (game_mode == GMODE_MULTI && mode != MODE_4P && rec.opt_hdcp > 0 &&
+                   EXT->fp_slot[EXT->mp_2p_idx[0]] == SLOT_HUMAN &&
+                   EXT->fp_slot[EXT->mp_2p_idx[1]] == SLOT_HUMAN) {
             fill_dig_garbage(p, rec.opt_hdcp);
         }
     }
@@ -429,10 +455,17 @@ void init_player_b2(Player *p, unsigned char lvl) {
     p->dirty_garb = 1;
 }
 
+static unsigned char is_vs_player_human(Player *p) {
+    if (game_mode == GMODE_MULTI) {
+        return (EXT->fp_slot[EXT->mp_2p_idx[(p == &p1) ? 0 : 1]] == SLOT_HUMAN) ? 1 : 0;
+    }
+    return (p == &p1) ? 1 : 0;
+}
+
 static void sfx_zp_human(unsigned char id) {
     if (mode == MODE_4P) {
-        if (!EXT->fp_is_bot[EXT->fp_cur_idx]) sfx_trigger(id);
-    } else if (zp_p == &p1 || game_mode == GMODE_VS_2P) {
+        if (EXT->fp_slot[EXT->fp_cur_idx] == SLOT_HUMAN) sfx_trigger(id);
+    } else if (is_vs_player_human(zp_p)) {
         sfx_trigger(id);
     }
 }
@@ -516,6 +549,8 @@ static void hold_piece(void) {
     if (!zp_p->can_hold) return;
     if (zp_p->held == 255) {
         zp_p->held = zp_p->type;
+        /* Clear PAD_SELECT so spawn_piece() doesn't re-trigger IHS and swap back */
+        EXT->irs_pad &= (unsigned char)~PAD_SELECT;
         spawn_piece();
     } else {
         tmp = zp_p->type;
@@ -591,7 +626,7 @@ static void recalc_garb(Player *p) {
 static unsigned char is_4p_human(Player *p) {
     unsigned char k;
     for (k = 0; k < 4; k++) {
-        if (p == fp_ptrs[k]) return EXT->fp_is_bot[k] ? 0 : 1;
+        if (p == fp_ptrs[k]) return (EXT->fp_slot[k] == SLOT_HUMAN) ? 1 : 0;
     }
     return 0;
 }
@@ -616,7 +651,7 @@ void queue_garbage_b2(Player *target, unsigned char amt) {
     recalc_garb(target);
     if (mode == MODE_4P) {
         if (is_4p_human(target)) sfx_trigger(SFX_GARBAGE);
-    } else if (target == &p1 || game_mode == GMODE_VS_2P) {
+    } else if (is_vs_player_human(target)) {
         sfx_trigger(SFX_GARBAGE);
     }
 }
@@ -638,41 +673,44 @@ static unsigned char cancel_garbage(Player *p, unsigned char atk) {
     return atk;
 }
 
-static void apply_ready_garbage(Player *p) {
-    unsigned char i, r, x, hole, total = 0;
+static void apply_ready_garbage_zp(void) {
+    unsigned char i, r, hole, total = 0;
     unsigned char holes[8];
-    unsigned char messy = (game_mode == GMODE_GAUNTLET && p == &p1) ? boss_messy[EXT->gauntlet_stage & 3] : 0;
+    unsigned char messy;
+
+    /* Fast check via ZP pointers before touching the well */
+    zp_grid  = zp_p->garb_amt;
+    zp_dirty = zp_p->garb_tmr;
+    if (!((zp_grid[0] && !zp_dirty[0]) || (zp_grid[1] && !zp_dirty[1]) ||
+          (zp_grid[2] && !zp_dirty[2]) || (zp_grid[3] && !zp_dirty[3]))) {
+        return;
+    }
+
+    messy = (game_mode == GMODE_GAUNTLET && zp_p == &p1) ? boss_messy[EXT->gauntlet_stage & 3] : 0;
 
     /* Gather up to 8 ready garbage rows, then shift the entire well up ONCE! */
     for (i = 0; i < GARB_SLOTS && total < 8; i++) {
-        if (p->garb_amt[i] == 0 || p->garb_tmr[i] > 0) continue;
+        if (zp_grid[i] == 0 || zp_dirty[i] > 0) continue;
         hole = rnd8(W);
-        while (p->garb_amt[i] > 0 && total < 8) {
+        while (zp_grid[i] > 0 && total < 8) {
             if (messy) hole = rnd8(W);
             holes[total] = hole;
             total++;
-            p->garb_amt[i]--;
+            zp_grid[i]--;
         }
     }
     if (total > 0) {
-        /* Check if any block in top `total` rows gets pushed above the ceiling */
-        unsigned char top_bytes = row_off[total];
-        zp_grid = p->grid;
-        for (x = 0; x < top_bytes; x++) {
-            if (zp_grid[x] != EMPTY) { p->over = 1; break; }
-        }
-        fast_shift_up(total);
+        zp_grid = zp_p->grid;
+        if (fast_shift_up(total)) zp_p->over = 1;
         for (r = 0; r < total; r++) {
-            unsigned char ro = row_off[(unsigned char)(H - total + r)];
-            memset(&zp_grid[ro], GARBAGE, W);
-            zp_grid[(unsigned char)(ro + holes[r])] = EMPTY;
+            zp_grid[(unsigned char)(row_off[(unsigned char)(H - total + r)] + holes[r])] = EMPTY;
         }
-        recalc_garb(p);
-        mark_all_rows_dirty(p);
+        recalc_garb(zp_p);
+        mark_all_rows_dirty(zp_p);
         EXT->shake_tmr = 5;
         if (mode == MODE_4P) {
-            if (is_4p_human(p)) sfx_trigger(SFX_GARBAGE);
-        } else if (p == &p1 || game_mode == GMODE_VS_2P) {
+            if (EXT->fp_slot[EXT->fp_cur_idx] == SLOT_HUMAN) sfx_trigger(SFX_GARBAGE);
+        } else if (is_vs_player_human(zp_p)) {
             sfx_trigger(SFX_GARBAGE);
         }
     }
@@ -723,7 +761,7 @@ static void lock_piece(unsigned char player_no) {
     unsigned char was_b2b, is_diff, atk, pc;
     unsigned int base_pts;
 
-    if (player_no == 1 && EXT->p1_pieces < 9999u) EXT->p1_pieces++;
+    if (player_no == 1 && EXT->p1_pieces < 65535u) EXT->p1_pieces++;
 
     tspin = (zp_p->type == PIECE_T && zp_p->last_rot) ? check_tspin(zp_p) : 0;
     if (tspin == 0 && rec.opt_allspin && zp_p->last_rot) {
@@ -765,9 +803,10 @@ static void lock_piece(unsigned char player_no) {
             if (wy == 0) break;
             wy--;
         }
+        /* Rows 0..cleared-1 were just zeroed above, so shifting up by <= cleared
+         * rows can never push a live block above the top of the well. */
         for (i = 0; i < cleared && EXT->zone_lines < 16; i++) {
             shift_well_up(zp_grid);
-            memset(&zp_grid[row_off[H - 1]], GARBAGE, W);
             EXT->zone_lines++;
         }
         mark_all_rows_dirty(zp_p);
@@ -792,7 +831,7 @@ static void lock_piece(unsigned char player_no) {
         }
         zp_p->combo = -1;
         sfx_zp_human(SFX_LOCK);
-        if ((mode == MODE_VERSUS || mode == MODE_4P) && zp_p->garb_total > 0) apply_ready_garbage(zp_p);
+        if ((mode == MODE_VERSUS || mode == MODE_4P) && zp_p->garb_total > 0) apply_ready_garbage_zp();
         update_danger_state();
         if (!zp_p->over) spawn_piece();
         return;
@@ -876,7 +915,7 @@ static void lock_piece(unsigned char player_no) {
         if (new_lvl > 19) new_lvl = 19;
         if (new_lvl > zp_p->level) zp_p->level = new_lvl;
     }
-    zp_p->callout_tmr = 75;
+    if (mode != MODE_4P) zp_p->callout_tmr = 75;
     zp_p->dirty_hud = 1;
 
     if ((mode == MODE_VERSUS || mode == MODE_4P) && atk > 0) {
@@ -919,9 +958,11 @@ void update_player_b2(Player *p, unsigned char pad, unsigned char old, unsigned 
 
     zp_p = p;
     if (zp_p->over) return;
-    EXT->irs_pad = (mode == MODE_4P)
-                 ? (EXT->fp_is_bot[EXT->fp_cur_idx] ? 0 : pad)
-                 : ((player_no == 1 || game_mode == GMODE_VS_2P) ? pad : 0);
+    if (mode == MODE_4P) {
+        EXT->irs_pad = (EXT->fp_slot[EXT->fp_cur_idx] == SLOT_HUMAN) ? pad : 0;
+    } else {
+        EXT->irs_pad = is_vs_player_human(zp_p) ? pad : 0;
+    }
     if (pressed && player_no == 1) seed_entropy(pad);
 
     /* Zone activation (Solo): SELECT + DOWN when meter >= 8 */
@@ -1046,7 +1087,7 @@ void update_player_b2(Player *p, unsigned char pad, unsigned char old, unsigned 
         }
     } else {
         zp_p->sdf_timer = 0;
-        lvl_idx = (zp_p->level > 19) ? 18 : (unsigned char)((zp_p->level > 0) ? (zp_p->level - 1) : 0);
+        lvl_idx = (unsigned char)(zp_p->level - 1);
         g = gravity_fp[lvl_idx];
         zp_p->grav_acc += g;
         while (zp_p->grav_acc >= 256u) {

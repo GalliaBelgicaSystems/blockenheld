@@ -134,9 +134,9 @@ void update_menu_vbuf(void) {
     } else if (game_mode == GMODE_GAUNTLET) {
         vbuf_str(8, 11, "STAGE: ", 7);
         vbuf_str(15, 11, boss_stage_lbl[EXT->gauntlet_stage & 3], 4);
-    } else if (game_mode == GMODE_4P) {
+    } else if (game_mode == GMODE_MULTI) {
         vbuf_str(8, 11, "SETUP: ", 7);
-        vbuf_str(15, 11, "4P! ", 4);
+        vbuf_str(15, 11, "2-4P", 4);
     } else {
         vbuf_str(8, 11, "LEVEL: ", 7);
         fmt_u16(start_level, num, 2);
@@ -244,17 +244,17 @@ static const char man_p2[] =
     "\x02\x15" "6 & 7 SHARE MARATHON BEST\0"
     "\xFF";
 static const char man_p3[] =
-    "\x04\x04" "4/6 VS, GAUNTLET & 4P\0"
+    "\x03\x04" "4/6 VS, GAUNTLET & MP\0"
     "\x02\x07" "9. KAARTENHELD GAUNTLET\0"
     "\x05\x08" "4-STAGE BOSS RUSH:\0"
     "\x05\x09" "SLM->GOB->MIM->BOSS\0"
     "\x02\x0B" "10. VS CPU BOT\0"
     "\x06\x0C" "EASY/MED/HARD + SETS\0"
-    "\x02\x0E" "11. 2P LOCAL VERSUS\0"
-    "\x06\x0F" "2 PADS + FT1/3/5+HDCP\0"
-    "\x02\x11" "12. 4P BATTLE (4-SCORE)\0"
-    "\x06\x12" "4X 10X20 WELLS + BOTS\0"
-    "\x06\x13" "TGT: ALL / NEXT / RAND\0"
+    "\x02\x0E" "11. MULTIPLAYER (2P-4P)\0"
+    "\x05\x0F" "P1-P4: HUMAN / CPU / OFF\0"
+    "\x05\x10" "2 ACTIVE = FULL 2P VS\0"
+    "\x05\x11" "3-4 ACTIVE = QUAD BATTLE\0"
+    "\x05\x12" "TGT: ALL / NEXT / RAND\0"
     "\x02\x16" "4P SUPPORTS 4-SCORE & FC!\0"
     "\xFF";
 static const char man_p4[] =
@@ -416,11 +416,11 @@ static const char versus_texts[] =
     "\x08\x01" "NEXT\0"
     "\x14\x01" "HOLD\0"
     "\x1A\x01" "NEXT\0"
-    "\x0F\x08" "P1\0"
-    "\x02\x1B" "P1 L:000\0"
+    "\x05\x1B" "L:000\0"
     "\xFF";
 
 void setup_versus_screen(void) {
+    char t0[3], t1[3];
     begin_screen_off(0);
     draw_attr_list(versus_attrs);
     draw_text_list(versus_texts);
@@ -433,13 +433,31 @@ void setup_versus_screen(void) {
     draw_garb_meter_off(13, VS_Y);
     draw_garb_meter_off(18, VS_Y);
 
-    if (game_mode == GMODE_GAUNTLET) {
+    if (game_mode == GMODE_MULTI) {
+        unsigned char s0 = EXT->mp_2p_idx[0];
+        unsigned char s1 = EXT->mp_2p_idx[1];
+        t0[0] = (EXT->fp_slot[s0] == SLOT_CPU) ? 'C' : 'P';
+        t0[1] = (char)('1' + s0);
+        t0[2] = 0;
+        t1[0] = (EXT->fp_slot[s1] == SLOT_CPU) ? 'C' : 'P';
+        t1[1] = (char)('1' + s1);
+        t1[2] = 0;
+        text_off(15, 8, t0);
+        text_off(2, 27, t0);
+        text_off(15, 11, t1);
+        text_off(20, 27, t1);
+        text_off(23, 27, "L:000");
+    } else if (game_mode == GMODE_GAUNTLET) {
+        text_off(15, 8, "P1");
+        text_off(2, 27, "P1");
         text_off(14, 11, boss_tag[EXT->gauntlet_stage & 3]);
         text_off(19, 27, boss_tag[EXT->gauntlet_stage & 3]);
         text_off(23, 27, "L:000");
     } else {
-        text_off(15, 11, (game_mode == GMODE_VS_CPU) ? "AI" : "P2");
-        text_off(20, 27, (game_mode == GMODE_VS_CPU) ? "AI L:000" : "P2 L:000");
+        text_off(15, 8, "P1");
+        text_off(2, 27, "P1");
+        text_off(15, 11, "AI");
+        text_off(20, 27, "AI L:000");
     }
 
     ppu_on_all();
