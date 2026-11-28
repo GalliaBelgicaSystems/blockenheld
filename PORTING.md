@@ -1,4 +1,4 @@
-# Porting Notes — Apotris → BlocksHeld (NES)
+# Porting Notes — Apotris → Blockenheld (NES)
 
 * **Upstream Source:** [Apotris](https://gitea.com/akouzoukos/apotris) (<https://apotris.com>) by akouzoukos and contributors
 * **Local Reference Clone:** `../apotris`
@@ -6,7 +6,7 @@
 
 ## Licensing Decision
 
-Apotris is licensed under **GNU AGPL v3**. Because EUPL-1.2 → AGPL-3.0 compatibility is one-way (EUPL-1.2 code may be combined into an AGPL-3.0 work, whereas AGPL-3.0 code/assets cannot be relicensed inbound into EUPL-1.2), **BlocksHeld switched from EUPL-1.2 to GNU AGPL v3** so it can directly port Apotris's core block-engine logic, tables, CPU bot heuristics, and 8×8 block sprite assets.
+Apotris is licensed under **GNU AGPL v3**. Because EUPL-1.2 → AGPL-3.0 compatibility is one-way (EUPL-1.2 code may be combined into an AGPL-3.0 work, whereas AGPL-3.0 code/assets cannot be relicensed inbound into EUPL-1.2), **Blockenheld switched from EUPL-1.2 to GNU AGPL v3** so it can directly port Apotris's core block-engine logic, tables, CPU bot heuristics, and 8×8 block sprite assets.
 
 Apotris's third-party tracker music (`.mod`/`.it`) and multiboot `.vgm`/`.wav` sound effects were **not** reused (both for unclear per-track licensing and NES 2A03 hardware incompatibility).
 
