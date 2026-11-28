@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Convert Apotris 8x8 sprites and font (../apotris/sprites/) into an 8 KB NES
+Convert Apotris 8x8 sprites (https://gitea.com/akouzoukos/apotris) into an 8 KB NES
 2bpp CHR-ROM (assets/tiles.chr) for Blockenheld (Kaartenheld Universe / Apotris NES Port).
 
 Source assets: Apotris (https://gitea.com/akouzoukos/apotris)

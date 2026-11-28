@@ -4,7 +4,7 @@
  * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
  * by akouzoukos and contributors, licensed under GNU AGPL v3.
  *
- * Ported from ../apotris:
+ * Ported from Apotris (https://gitea.com/akouzoukos/apotris):
  *   - source/tetromino.cpp: tetrominos[7][4], kicks[2][2][4][5][2],
  *     scoring[17][3], comboTable[20], gravity[19] (converted to 8.8 fixed-point)
  *   - include/blockEngine.hpp & source/blockEngine.cpp:

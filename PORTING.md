@@ -1,18 +1,17 @@
 # Porting Notes — Apotris → Blockenheld (NES)
 
 * **Upstream Source:** [Apotris](https://gitea.com/akouzoukos/apotris) (<https://apotris.com>) by akouzoukos and contributors
-* **Local Reference Clone:** `../apotris`
 * **License:** GNU AGPL v3 (see [LICENSE](LICENSE))
 
-## Licensing Decision
+## Licensing
 
-Apotris is licensed under **GNU AGPL v3**. Because EUPL-1.2 → AGPL-3.0 compatibility is one-way (EUPL-1.2 code may be combined into an AGPL-3.0 work, whereas AGPL-3.0 code/assets cannot be relicensed inbound into EUPL-1.2), **Blockenheld switched from EUPL-1.2 to GNU AGPL v3** so it can directly port Apotris's core block-engine logic, tables, CPU bot heuristics, and 8×8 block sprite assets.
+Blockenheld is licensed under **GNU AGPL v3**, matching upstream [Apotris](https://gitea.com/akouzoukos/apotris), so it directly ports Apotris's core block-engine logic, tables, CPU bot heuristics, and sprite assets.
 
 Apotris's third-party tracker music (`.mod`/`.it`) and multiboot `.vgm`/`.wav` sound effects were **not** reused (both for unclear per-track licensing and NES 2A03 hardware incompatibility).
 
 ## What Was Ported from Apotris
 
-### 1. Gameplay Engine, Modes & CPU Bot (`src/apotris_port.h`, `src/bot.h`, `src/main.c`)
+### 1. Gameplay Engine, Modes & CPU Bot (`src/apotris_port.h`, `src/engine.c`, `src/bot.c`, `src/mode4p.c`, `src/main.c`)
 * **Piece order & SRS shapes** (`source/tetromino.cpp` `tetrominos[7][4][4][4]`): native Apotris order `I, J, L, O, S, T, Z`.
 * **SRS 5-point wall kicks** (`source/tetromino.cpp` `kicks[2][2][4][5][2]`): exact CW & CCW kick tables for I and J/L/S/T/Z using Apotris's screen-coordinate `y+ = down` convention.
 * **Scoring, T-Spin & Combo tables** (`source/tetromino.cpp` `scoring[17][3]`, `comboTable[20]`):
@@ -25,19 +24,19 @@ Apotris's third-party tracker music (`.mod`/`.it`) and multiboot `.vgm`/`.wav` s
 * **7-Bag Randomizer & Queue** (`BAG_7`): 14-slot two-bag buffer supporting 3-piece NEXT preview (Solo) and 1-piece NEXT preview (Versus), seeded with Apotris-style input entropy (`sampleEntropy` pattern).
 * **Extra Apotris Modes:** 40-Line Sprint, 2-Minute Ultra, and 10-Row Dig Mode with live `MM:SS` timers and `3-2-1-GO!` round countdown.
 * **Versus Garbage System** (`source/blockEngine.cpp` `garbageQueue`): 4-slot fixed garbage queue per player with 60-frame grace timer, incoming garbage cancelling on line clears, live vertical garbage meter, and clustered-hole rising rows.
-* **CPU Bot (`src/bot.h`):** Lightweight incremental 6502 heuristic bot inspired by `source/bot.cpp` — evaluates 3 candidate `(rot, x)` placements per frame (clears, holes, landing depth, surface bumpiness) with zero frame drops and EASY / MED / HARD pacing.
+* **CPU Bot (`src/bot.c`):** Lightweight incremental 6502 heuristic bot inspired by `source/bot.cpp` — time-sliced placement evaluation (clears, holes, landing depth, surface bumpiness) at locked 60.0 FPS across both VS CPU Bot and 4-Player Battle (up to 4 simultaneous HARD Bots), with EASY / MED / HARD pacing.
 
 ### 2. Visual Assets (`tools/convert_apotris_chr.py` → `assets/tiles.chr`)
-Converted directly from `../apotris/sprites/` (plus Gallia Belgica Systems studio boot logo) into an 8 KB NES 2bpp CHR-ROM:
-* **Font:** `sprites/font/font.png` (`464×16`, 8×8 drop-shadow ASCII `'!'..'~'`) mapped to tiles `0x21..0x7E`.
-* **Blocks & UI:** `01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`, `03blockGrid.png`, `05frameTexture.png`, `08barTexture.png`, `04blockClear.png`, `15blockShadow3.png`, `02blockShadow.png`.
-* **Boot Splash:** `assets/gallia_belgica_systems.png` (55 unique tiles in `0x90..0xC6`).
+Converted from upstream [Apotris](https://gitea.com/akouzoukos/apotris) `sprites/` (plus Gallia Belgica Systems studio boot logo and Kaartenheld assets) into an 8 KB NES 2bpp CHR-ROM:
+* **Font:** `assets/intrepid.png` (8×8 ASCII `' '..'_'`) alongside Apotris overlays.
+* **Blocks & UI:** Flat *Kaartenheld* card-style 8×8 tiles (`0x80..0x87`) and 4×4 quarter-tiles (`0xD0..0xF2`), `03blockGrid.png`, `05frameTexture.png`, `08barTexture.png`, `04blockClear.png`, `15blockShadow3.png`, `02blockShadow.png`.
+* **Boot Splash:** `assets/gallia_belgica_systems.png` (tiles `0x90..0xC6`).
 
 ### 3. Audio & NES Hardware Adaptations
-* **Chiptune BGM + SFX (`src/sfx.h`):** Zero-conflict NES 2A03 APU driver — Pulse 1 + Noise for SFX; Pulse 2 + Triangle for selectable classic Game Boy/NES-style chiptune music (`TYPE-A` Korobeiniki folk arrangement, `TYPE-B` original arcade chiptune, or `OFF`).
-* **Flicker-free rendering:** Incremental VBlank nametable updates (`<= 72` bytes/VBlank) + 7-color OAM sprites with overlap skipping and alternating P1/P2 OAM priority.
-* **Mapper:** NROM-256 (Mapper 0: 32 KB PRG, 8 KB CHR).
+* **Chiptune BGM + SFX (`src/sfx.h`, `src/sfx.c`):** Zero-conflict NES 2A03 APU driver playing Kaartenheld `.uge` chiptune adaptations (`BATTLE`, `OPENING`, `TITLE`, `VICTORY`, `GAME OVER`, and Kaartenheld SFX) with dynamic Danger/Panic tempo scaling.
+* **Flicker-free rendering:** Incremental VBlank nametable updates + packed 4×4 OAM sprites (`1–2` sprites/piece in 4P Battle) and alternating P1/P2 OAM priority.
+* **Mapper:** **MMC1 / SxROM (Mapper 1)** — 64 KB PRG-ROM (4 × 16 KB banks), 8 KB CHR-ROM, 8 KB battery-backed WRAM at `$6000–$7FFF`.
 
 ## What Was Left Out (NES Hardware Constraints)
 
-* Direct built-in TCP/WebRTC online netcode (use RetroArch or Mesen Netplay with 2P Local Versus instead), Zone/Tower/Combo/Death modes, replays/fumen, custom skin editor, ARS/BARS/SDRS rotation systems, 35-bag randomizer, and GBA/PC/3DS/Android platform layers.
+* Direct built-in TCP/WebRTC online netcode (use RetroArch or Mesen Netplay with 2P/4P Versus instead), Tower/Combo/Death modes, replays/fumen, custom skin editor, ARS/BARS/SDRS rotation systems, 35-bag randomizer, and GBA/PC/3DS/Android platform layers.

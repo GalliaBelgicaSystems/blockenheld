@@ -4,7 +4,7 @@
 
 * **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P/4P Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across every mode — including **4P Battle with 4 simultaneous HARD Bots**.
 * **Mapper:** **MMC1 / SxROM (Mapper 1)** — 64 KB PRG-ROM (4 × 16 KB banks with reset stubs), 8 KB CHR-ROM, 8 KB battery-backed WRAM at `$6000–$7FFF` (73,744 bytes total).
-* **License:** **GNU AGPL v3** (switched from EUPL-1.2 to cleanly reuse Apotris's code, gameplay tables, and 8×8 block sprite assets).
+* **License:** **GNU AGPL v3** (matching upstream [Apotris](https://gitea.com/akouzoukos/apotris)).
 
 ## Screenshots
 
@@ -20,7 +20,7 @@
 
 This project is a derivative NES port based on **Apotris** (<https://apotris.com>, <https://gitea.com/akouzoukos/apotris>) by **akouzoukos** and the Apotris contributors, originally licensed under the GNU Affero General Public License v3.
 
-* **Reused from Apotris (`../apotris`):**
+* **Reused from [Apotris](https://gitea.com/akouzoukos/apotris):**
   * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, Versus garbage queue/cancelling rules, and heuristic CPU Bot evaluation (`source/tetromino.cpp`, `source/blockEngine.cpp`, `source/bot.cpp`, `include/blockEngine.hpp`).
   * Ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
 * **Gallia Belgica Systems / Kaartenheld Universe:**
