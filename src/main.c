@@ -69,9 +69,9 @@
 #define CALLOUT_B2B     6
 #define CALLOUT_PC      7
 
-/* Well origins in nametable tiles (interior 10x20 area) */
-#define SOLO_X   11
-#define SOLO_Y    5
+/* Well origins in nametable tiles (interior 10x20 area, aligned to 16x16 attr cells!) */
+#define SOLO_X   10
+#define SOLO_Y    6
 #define VS_P1_X   2
 #define VS_P2_X  20
 #define VS_Y      6
@@ -209,24 +209,31 @@ static const unsigned char palette_splash[16] = {
  * BG Pal 2: Garbage Meter & Danger    (Black, DkRed, BrightRed, Orange)
  * BG Pal 3: Accent Headers & Callouts (Black, DkGreen, Green, Yellow)
  */
+/* Kaartenheld-inspired NES Palettes (Parchment UI + Dark Obsidian Well):
+ * Universal BG (0x37): Warm Parchment Cream (#F1CF91 / #DFBD8D)
+ * Pal 0 (UI/Frame):   Parchment, Espresso Ink(0x07), Warm Wood(0x17), Gold(0x27)
+ * Pal 1 (Crimson):    Parchment, Deep Crimson(0x06), Heart Red(0x16), Gold(0x27)
+ * Pal 2 (Dark Well):  Ivory(0x37), Obsidian(0x0F), Castle Stone(0x00), Ice/Mithril(0x2C)
+ * Pal 3 (Forest):     Parchment, Dark Forest(0x0A), Slime/Grass(0x1A), Gold(0x27)
+ */
 static const unsigned char palette_bg[16] = {
-    0x0F, 0x00, 0x1C, 0x30,
-    0x0F, 0x01, 0x21, 0x30,
-    0x0F, 0x06, 0x16, 0x27,
-    0x0F, 0x0A, 0x2A, 0x38
+    0x37, 0x07, 0x17, 0x27,
+    0x37, 0x06, 0x16, 0x27,
+    0x37, 0x0F, 0x00, 0x2C,
+    0x37, 0x0A, 0x1A, 0x27
 };
 
-/* Sprite Palettes (all 7 Apotris piece colors + Gray Ghost):
- * Pal 0: Blue(J), Cyan(I), White
- * Pal 1: DkOrg, Orange(L), Yellow(O)
- * Pal 2: Purple(T), Green(S), White
- * Pal 3: Gray(Ghost), Red(Z), White
+/* Sprite Palettes mapped to Kaartenheld palette.txt element ramps:
+ * Pal 0: Mage Blue(J=0x11), Ice Cyan(I=0x2C), White(0x30)
+ * Pal 1: Wood/Bronze(0x17), Iron/Gold(L=0x27), Fire Gold(O=0x38)
+ * Pal 2: Poison Purple(T=0x14), Slime Green(S=0x2A), White(0x30)
+ * Pal 3: Steel Ghost(0x10), Heart Crimson(Z=0x16), White(0x30)
  */
 static const unsigned char palette_spr[16] = {
-    0x0F, 0x11, 0x2C, 0x30,
-    0x0F, 0x17, 0x27, 0x38,
-    0x0F, 0x14, 0x2A, 0x30,
-    0x0F, 0x10, 0x16, 0x30
+    0x37, 0x11, 0x2C, 0x30,
+    0x37, 0x17, 0x27, 0x38,
+    0x37, 0x14, 0x2A, 0x30,
+    0x37, 0x10, 0x16, 0x30
 };
 
 static const char callout_str[8][7] = {
@@ -1256,10 +1263,11 @@ static void setup_menu_screen(void) {
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
-    attr_rect(6, 2, 20, 4, 3);
-    attr_rect(4, 8, 24, 10, 0);
-    attr_rect(4, 20, 24, 4, 1);
-    attr_rect(4, 25, 24, 2, 2);
+    attr_rect(6, 2, 20, 2, 1);    /* EVERBLOCKS DUO in Kaartenheld Crimson */
+    attr_rect(6, 4, 20, 2, 3);    /* NES EDITION in Forest Green */
+    attr_rect(4, 8, 24, 10, 0);   /* Menu items in Espresso on Parchment */
+    attr_rect(4, 20, 24, 4, 3);   /* Controls in Forest Green */
+    attr_rect(4, 25, 24, 2, 1);   /* Gallia Belgica Systems in Crimson */
     attr_flush_off();
 
     text_off(9, 3, "EVERBLOCKS DUO");
@@ -1304,11 +1312,11 @@ static void setup_scores_screen(void) {
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
-    attr_rect(6, 2, 20, 4, 3);    /* Header + divider gold/green */
-    attr_rect(2, 6, 28, 16, 1);   /* Records sky blue / white */
-    attr_rect(2, 10, 28, 2, 3);   /* Sprint accent */
-    attr_rect(2, 16, 28, 2, 3);   /* Dig accent */
-    attr_rect(2, 22, 28, 6, 2);   /* Reset / back footer */
+    attr_rect(6, 2, 20, 2, 1);    /* HIGH SCORES header in Kaartenheld Crimson */
+    attr_rect(2, 6, 28, 16, 0);   /* Records in Espresso on Parchment */
+    attr_rect(2, 10, 28, 2, 3);   /* Sprint accent in Forest Green */
+    attr_rect(2, 16, 28, 2, 3);   /* Dig accent in Forest Green */
+    attr_rect(2, 24, 28, 4, 1);   /* Reset / back footer in Crimson */
     attr_flush_off();
 
     text_off(10, 3, "HIGH SCORES");
@@ -1390,11 +1398,11 @@ static void setup_credits_screen(void) {
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
-    attr_rect(6, 2, 20, 4, 3);
-    attr_rect(4, 6, 24, 4, 0);
-    attr_rect(2, 10, 28, 8, 2);
-    attr_rect(2, 18, 28, 4, 1);
-    attr_rect(6, 24, 20, 4, 3);
+    attr_rect(6, 2, 20, 2, 1);    /* CREDITS in Kaartenheld Crimson */
+    attr_rect(4, 6, 24, 4, 0);    /* EverBlocks Duo / GBS in Espresso */
+    attr_rect(2, 10, 28, 8, 1);   /* Apotris citation in Crimson */
+    attr_rect(2, 18, 28, 4, 3);   /* Music & NESLIB in Forest Green */
+    attr_rect(6, 24, 20, 4, 0);   /* Press Any Button in Espresso */
     attr_flush_off();
 
     text_off(12, 3, "CREDITS");
@@ -1408,7 +1416,7 @@ static void setup_credits_screen(void) {
     text_off(8, 11, "BASED ON APOTRIS");
     text_off(4, 12, "BY AKOUZOUKOS & CONTRIBS");
     text_off(10, 13, "APOTRIS.COM");
-    text_off(4, 15, "GAMEPLAY, FONT & SPRITES");
+    text_off(4, 15, "GAMEPLAY & BLOCK SPRITES");
     text_off(4, 16, "PORTED UNDER GNU AGPL V3");
 
     text_off(6, 18, "MUSIC BY JONAS BRYAN");
@@ -1433,25 +1441,28 @@ static void setup_solo_screen(void) {
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
-    attr_rect(10, 4, 12, 22, 1);
-    attr_rect(2, 4, 8, 2, 3);
-    attr_rect(22, 4, 8, 2, 3);
-    attr_rect(2, 20, 8, 6, 2);
+    attr_rect(6, 2, 20, 2, 1);    /* Solo mode title in Crimson */
+    attr_rect(10, 6, 10, 20, 2);  /* Dark Obsidian well + Mithril locked blocks (exact 16x16 aligned!) */
+    attr_rect(2, 4, 6, 2, 3);     /* HOLD label in Forest Green */
+    attr_rect(22, 4, 6, 2, 3);    /* NEXT label in Forest Green */
+    attr_rect(2, 6, 6, 4, 2);     /* HOLD mini-piece (black outline + mithril on parchment) */
+    attr_rect(22, 6, 6, 12, 2);   /* NEXT 1..3 mini-pieces */
+    attr_rect(2, 22, 6, 2, 1);    /* Callout in Crimson */
     attr_flush_off();
 
     text_off(7, 2, solo_headers[game_mode]);
     draw_well_frame_off(SOLO_X, SOLO_Y);
 
-    text_off(3, 5, "HOLD");
+    text_off(2, 5, "HOLD");
     text_off(2, 12, "SCORE");
     if (game_mode == GMODE_SPRINT) text_off(2, 15, "LEFT ");
     else if (game_mode == GMODE_DIG) text_off(2, 15, "GARB ");
     else text_off(2, 15, "LINES");
     text_off(2, 18, "LEVEL");
 
-    text_off(24, 5, "NEXT");
-    if (game_mode == GMODE_MARATHON) text_off(23, 20, "COMBO");
-    else text_off(24, 20, "TIME ");
+    text_off(23, 5, "NEXT");
+    if (game_mode == GMODE_MARATHON) text_off(22, 20, "COMBO");
+    else text_off(23, 20, "TIME ");
 
     ppu_on_all();
 }
@@ -1469,17 +1480,21 @@ static void setup_versus_screen(void) {
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
-    attr_rect(2, 6, 10, 20, 1);
-    attr_rect(20, 6, 10, 20, 1);
-    attr_rect(12, 6, 8, 20, 2);
-    attr_rect(14, 2, 4, 4, 3);
+    attr_rect(2, 0, 10, 2, 3);    /* P1 HOLD/NEXT labels in Forest Green */
+    attr_rect(20, 0, 10, 2, 3);   /* P2 HOLD/NEXT labels in Forest Green */
+    attr_rect(14, 0, 4, 2, 1);    /* VS badge in Crimson */
+    attr_rect(2, 2, 10, 2, 2);    /* P1 HOLD/NEXT mini-pieces (y=2..3, clean above y=5 border!) */
+    attr_rect(20, 2, 10, 2, 2);   /* P2 HOLD/NEXT mini-pieces (y=2..3) */
+    attr_rect(2, 6, 10, 20, 2);   /* P1 Dark Obsidian well (exact 16x16 aligned!) */
+    attr_rect(20, 6, 10, 20, 2);  /* P2 Dark Obsidian well (exact 16x16 aligned!) */
+    attr_rect(12, 6, 8, 20, 1);   /* Garbage bars + P1/P2 wins in Kaartenheld Crimson & Gold */
     attr_flush_off();
 
-    text_off(2, 2, "HOLD");
-    text_off(8, 2, "NEXT");
-    text_off(15, 2, "VS");
-    text_off(20, 2, "HOLD");
-    text_off(26, 2, "NEXT");
+    text_off(2, 1, "HOLD");
+    text_off(8, 1, "NEXT");
+    text_off(15, 1, "VS");
+    text_off(20, 1, "HOLD");
+    text_off(26, 1, "NEXT");
 
     draw_well_frame_off(VS_P1_X, VS_Y);
     draw_well_frame_off(VS_P2_X, VS_Y);
@@ -1598,22 +1613,22 @@ static void flush_solo_hud(void) {
             if (p1.combo > 0) {
                 num[0] = 'x';
                 fmt_u16((unsigned int)p1.combo, num + 1, 2);
-                vbuf_str(24, 21, num, 3);
+                vbuf_str(23, 21, num, 3);
             } else {
-                vbuf_str(24, 21, "     ", 5);
+                vbuf_str(22, 21, "     ", 5);
             }
         } else {
             fmt_time(clock_secs, num);
-            vbuf_str(23, 21, num, 5);
+            vbuf_str(22, 21, num, 5);
         }
         p1.dirty_hud = 3;
     } else if (p1.dirty_hud == 3) {
-        queue_mini_piece(3, 7, p1.held);
-        queue_mini_piece(24, 7, p1.bag[p1.bag_head]);
+        queue_mini_piece(2, 7, p1.held);
+        queue_mini_piece(23, 7, p1.bag[p1.bag_head]);
         p1.dirty_hud = 4;
     } else {
-        queue_mini_piece(24, 11, p1.bag[(p1.bag_head + 1) & 15]);
-        queue_mini_piece(24, 15, p1.bag[(p1.bag_head + 2) & 15]);
+        queue_mini_piece(23, 11, p1.bag[(p1.bag_head + 1) & 15]);
+        queue_mini_piece(23, 15, p1.bag[(p1.bag_head + 2) & 15]);
         p1.dirty_hud = 0;
     }
 }
@@ -1642,12 +1657,12 @@ static void flush_versus_hud(void) {
     char num[6];
     if (vram_len > 0) return;
     if (p1.dirty_hud == 1) {
-        queue_mini_piece(2, 3, p1.held);
+        queue_mini_piece(2, 2, p1.held);
         p1.dirty_hud = 2;
         return;
     }
     if (p1.dirty_hud == 2) {
-        queue_mini_piece(8, 3, p1.bag[p1.bag_head]);
+        queue_mini_piece(8, 2, p1.bag[p1.bag_head]);
         p1.dirty_hud = 3;
         return;
     }
@@ -1660,12 +1675,12 @@ static void flush_versus_hud(void) {
         return;
     }
     if (p2.dirty_hud == 1) {
-        queue_mini_piece(20, 3, p2.held);
+        queue_mini_piece(20, 2, p2.held);
         p2.dirty_hud = 2;
         return;
     }
     if (p2.dirty_hud == 2) {
-        queue_mini_piece(26, 3, p2.bag[p2.bag_head]);
+        queue_mini_piece(26, 2, p2.bag[p2.bag_head]);
         p2.dirty_hud = 3;
         return;
     }
@@ -1750,13 +1765,13 @@ static void start_game(void) {
 static void update_menu_vbuf(void) {
     char num[4];
     if (!menu_dirty) return;
-    /* Keep total update <= 62 bytes */
-    vbuf_str(6, 9,  (menu_choice == 0) ? ">" : " ", 1);
-    vbuf_str(6, 11, (menu_choice == 1) ? ">" : " ", 1);
-    vbuf_str(6, 13, (menu_choice == 2) ? ">" : " ", 1);
-    vbuf_str(6, 15, (menu_choice == 3) ? ">" : " ", 1);
-    vbuf_str(6, 16, (menu_choice == 4) ? ">" : " ", 1);
-    vbuf_str(6, 17, (menu_choice == 5) ? ">" : " ", 1);
+    /* Kaartenheld pointing-hand cursor (TILE_CURSOR = 0x12) */
+    vbuf_str(6, 9,  (menu_choice == 0) ? "\x12" : " ", 1);
+    vbuf_str(6, 11, (menu_choice == 1) ? "\x12" : " ", 1);
+    vbuf_str(6, 13, (menu_choice == 2) ? "\x12" : " ", 1);
+    vbuf_str(6, 15, (menu_choice == 3) ? "\x12" : " ", 1);
+    vbuf_str(6, 16, (menu_choice == 4) ? "\x12" : " ", 1);
+    vbuf_str(6, 17, (menu_choice == 5) ? "\x12" : " ", 1);
 
     vbuf_str(15, 9, gmode_names[game_mode], 10);
 
@@ -2014,12 +2029,14 @@ void main(void) {
                 }
             }
 
-            /* 3 - 2 - 1 - GO! sprite banner */
+            /* 3 - 2 - 1 - GO! sprite banner (centered over Solo well or Versus center) */
             if (countdown_tmr > 0) {
-                if (countdown_tmr > 55)      draw_sprite_banner(124, 103, "3",   3);
-                else if (countdown_tmr > 35) draw_sprite_banner(124, 103, "2",   1);
-                else if (countdown_tmr > 15) draw_sprite_banner(124, 103, "1",   0);
-                else                         draw_sprite_banner(116, 103, "GO!", 2);
+                unsigned char cx1 = (mode == MODE_SOLO) ? 116 : 124;
+                unsigned char cx3 = (mode == MODE_SOLO) ? 108 : 116;
+                if (countdown_tmr > 55)      draw_sprite_banner(cx1, 111, "3",   3);
+                else if (countdown_tmr > 35) draw_sprite_banner(cx1, 111, "2",   1);
+                else if (countdown_tmr > 15) draw_sprite_banner(cx1, 111, "1",   0);
+                else                         draw_sprite_banner(cx3, 111, "GO!", 2);
             }
         } else if (mode == MODE_PAUSE) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);

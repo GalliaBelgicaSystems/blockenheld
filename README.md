@@ -2,9 +2,19 @@
 
 **EverBlocks Duo** is a Nintendo Entertainment System (NES / Famicom) port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors), built by **Gallia Belgica Systems** for 6502 / 2 KB RAM hardware with **Single-Player modes**, **VS CPU Bot**, **Two-Player Local Versus**, and **classic NES/Game Boy-inspired chiptune music**.
 
-* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P Local Versus) and real hardware / Evercade VS-R via EverSD.
-* **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total) for universal compatibility.
-* **License:** **GNU AGPL v3** (switched from EUPL-1.2 to cleanly reuse Apotris's code, gameplay tables, font, and 8×8 sprite assets).
+* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P Local Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across 1P, VS CPU Bot, and 2P Versus.
+* **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total, battery-backed SRAM at `$6000`) for universal compatibility.
+* **License:** **GNU AGPL v3** (switched from EUPL-1.2 to cleanly reuse Apotris's code, gameplay tables, and 8×8 block sprite assets).
+
+## Screenshots
+
+| Main Menu | 1P Solo Mode | 2P Local Versus |
+|---|---|---|
+| ![Main Menu](screenshots/menu.png) | ![Solo Mode](screenshots/solo.png) | ![2P Local Versus](screenshots/versus.png) |
+
+| High Scores | Credits |
+|---|---|
+| ![High Scores](screenshots/high_scores.png) | ![Credits](screenshots/credits.png) |
 
 ## Attribution & Credits
 
@@ -12,13 +22,14 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
 
 * **Reused from Apotris (`../apotris`):**
   * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, Versus garbage queue/cancelling rules, and heuristic CPU Bot evaluation (`source/tetromino.cpp`, `source/blockEngine.cpp`, `source/bot.cpp`, `include/blockEngine.hpp`).
-  * 8×8 pixel font (`sprites/font/font.png`), glossy/classic block textures (`sprites/01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`), ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), playfield frame (`05frameTexture.png`), well grid (`03blockGrid.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
-* **Audio (`src/sfx.h`):** Original lightweight NES 2A03 APU driver — Pulse 1 + Noise for SFX, Pulse 2 + Triangle for selectable chiptune BGM:
-  * **TYPE-A:** Classic Game Boy-inspired chiptune arrangement of *Korobeiniki* (1861 traditional folk tune, public domain).
-  * **TYPE-B:** Original upbeat NES/Game Boy-style arcade chiptune.
+  * Glossy/classic 8×8 block textures (`sprites/01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`), ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
+* **Gallia Belgica Systems / Kaartenheld Visual Style:**
+  * Intrepid 8×8 pixel font (`assets/intrepid.png`), pointing-hand menu cursor (`assets/menu_cursor.png`), Gallia Belgica Systems boot splash (`assets/gallia_belgica_systems.png`), warm parchment/wood/crimson/forest UI palette, carved wood-and-gold well borders, and element-inspired tetromino palette ramps adapted from *Kaartenheld*.
+* **Audio (`src/sfx.h`):** Lightweight NES 2A03 APU driver with SFX and selectable BGM ported from *Kaartenheld* Game Boy `.uge` tracks by **Jonas Bryan**:
+  * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
+  * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
   * **OFF:** Music disabled (SFX remain active).
   *(Third-party Apotris `.mod`/`.it`/`.vgm`/`.wav` audio is not reused.)*
-* **Boot Splash:** Gallia Belgica Systems studio logo (`assets/gallia_belgica_systems.png`).
 * **Third-party library:** Vendored **NESLIB** (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` from Shiru / clbr fork, <https://github.com/clbr/neslib>) under the **zlib license**.
 
 See [PORTING.md](PORTING.md) for full technical porting details.
