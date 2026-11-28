@@ -1,5 +1,5 @@
 CC      = cl65
-CFLAGS  = -C nes.cfg -t nes -O -I .
+CFLAGS  = -C nes.cfg -t nes -O -Cl -I .
 OUT     = build/EverBlocksDuo.nes
 CHR     = assets/tiles.chr
 

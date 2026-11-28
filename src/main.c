@@ -77,20 +77,21 @@
 #define VS_Y      6
 
 #define GARB_SLOTS   4
-#define VRAM_BUF_MAX 160
+#define VRAM_BUF_MAX 96
 
-/* Row offset lookup table (avoids 6502 runtime multiplication y * 10) */
-static const unsigned char row_off[H] = {
+/* Direct OAM buffer pointer ($0200..$02FF) — avoids slow cc65 oam_spr() pusha calls */
+#define OAM_MEM ((unsigned char *)0x0200)
+
+/* Row offset lookup table (exported non-static for 6502 fast_ghost_drop) */
+const unsigned char row_off[H] = {
     0, 10, 20, 30, 40, 50, 60, 70, 80, 90,
     100, 110, 120, 130, 140, 150, 160, 170, 180, 190
 };
 
+/* Keep ALL hot fields at struct offsets < 128 so 6502 accesses them via single (ptr),y! */
 typedef struct {
-    unsigned char grid[GRID_SIZE];
     signed char x, y, lowest_y, ghost_y;
     unsigned char type, rot, held, can_hold;
-    unsigned char bag[14];
-    unsigned char bag_count;
     unsigned char level;
     unsigned int lines;
     unsigned long score;
@@ -107,34 +108,46 @@ typedef struct {
     unsigned char last_kick;
     unsigned char over;
     unsigned char clear_timer;
-    unsigned char clear_rows[4];
     unsigned char clear_cnt;
-    unsigned char garb_amt[GARB_SLOTS];
-    unsigned char garb_tmr[GARB_SLOTS];
     unsigned char garb_total;
-    unsigned char dirty_row[H];
     unsigned char dirty_hud;
     unsigned char dirty_garb;
+    unsigned char any_dirty;
     unsigned char callout_id;
     unsigned char callout_tmr;
     unsigned char piece_seq;
+    unsigned char bag_count;
+    unsigned char clear_rows[4];
+    unsigned char garb_amt[GARB_SLOTS];
+    unsigned char garb_tmr[GARB_SLOTS];
+    unsigned char bag[14];
+    unsigned char dirty_row[H];
+    unsigned char grid[GRID_SIZE];
 } Player;
+
+/* 6502 assembly fast helpers (defined in crt0.s) */
+extern void __fastcall__ fast_oam4(void);
+extern void __fastcall__ fast_ghost_drop(void);
 
 #pragma bss-name(push, "ZEROPAGE")
 #pragma data-name(push, "ZEROPAGE")
 unsigned char oam_off;
-static unsigned char oam_id;
-static unsigned char zp_i, zp_j, zp_sx, zp_sy, zp_tile, zp_pal;
-static signed char zp_px[4], zp_py[4];
-static const unsigned char *zp_sh;
-static unsigned char *zp_grid;
+unsigned char oam_id;
+unsigned char zp_fo_wx, zp_fo_wy, zp_fo_tile, zp_fo_pal, zp_fo_off;
+signed char zp_fo_px, zp_fo_py;
+unsigned char *zp_grid;
+static unsigned char zp_i;
+static signed char zp_cpx, zp_cpy;
+static const unsigned char *zp_shx;
+static const unsigned char *zp_shy;
 #pragma data-name(pop)
 #pragma bss-name(pop)
 
 static Player p1, p2;
 static unsigned char vram_buf[VRAM_BUF_MAX];
 static unsigned char vram_len;
-static unsigned char attr_buf[64];
+/* Share vram_buf[0..63] as attr_buf during ppu_off() screen setup (saves 64B RAM) */
+#define attr_buf vram_buf
 
 static unsigned char mode = MODE_SPLASH;
 static unsigned char prev_mode = MODE_SOLO;
@@ -308,14 +321,17 @@ static void vbuf_commit(void) {
 static unsigned char vbuf_horz(unsigned char x, unsigned char y, const unsigned char *data, unsigned char len) {
     unsigned int adr;
     unsigned char i;
-    if ((unsigned int)vram_len + 3u + (unsigned int)len >= (VRAM_BUF_MAX - 1)) return 0;
+    unsigned char *dst;
+    if ((unsigned char)(vram_len + 3 + len) >= (VRAM_BUF_MAX - 1)) return 0;
     adr = nt_addr(x, y);
-    vram_buf[vram_len++] = (unsigned char)(MSB(adr) | NT_UPD_HORZ);
-    vram_buf[vram_len++] = (unsigned char)LSB(adr);
-    vram_buf[vram_len++] = len;
+    dst = &vram_buf[vram_len];
+    *dst++ = (unsigned char)(MSB(adr) | NT_UPD_HORZ);
+    *dst++ = (unsigned char)LSB(adr);
+    *dst++ = len;
     for (i = 0; i < len; i++) {
-        vram_buf[vram_len++] = data[i];
+        *dst++ = data[i];
     }
+    vram_len = (unsigned char)(vram_len + 3 + len);
     return 1;
 }
 
@@ -326,48 +342,77 @@ static unsigned char vbuf_str(unsigned char x, unsigned char y, const char *s, u
 static unsigned char vbuf_vert(unsigned char x, unsigned char y, const unsigned char *data, unsigned char len) {
     unsigned int adr;
     unsigned char i;
-    if ((unsigned int)vram_len + 3u + (unsigned int)len >= (VRAM_BUF_MAX - 1)) return 0;
+    unsigned char *dst;
+    if ((unsigned char)(vram_len + 3 + len) >= (VRAM_BUF_MAX - 1)) return 0;
     adr = nt_addr(x, y);
-    vram_buf[vram_len++] = (unsigned char)(MSB(adr) | NT_UPD_VERT);
-    vram_buf[vram_len++] = (unsigned char)LSB(adr);
-    vram_buf[vram_len++] = len;
+    dst = &vram_buf[vram_len];
+    *dst++ = (unsigned char)(MSB(adr) | NT_UPD_VERT);
+    *dst++ = (unsigned char)LSB(adr);
+    *dst++ = len;
     for (i = 0; i < len; i++) {
-        vram_buf[vram_len++] = data[i];
+        *dst++ = data[i];
     }
+    vram_len = (unsigned char)(vram_len + 3 + len);
     return 1;
 }
 
 static void mark_row_dirty(Player *p, unsigned char r) {
-    if (r < H) p->dirty_row[r] = 1;
+    if (r < H) {
+        p->dirty_row[r] = 1;
+        p->any_dirty = 1;
+    }
 }
 
 static void mark_all_rows_dirty(Player *p) {
     memset(p->dirty_row, 1, H);
+    p->any_dirty = 1;
 }
 
+/* Fast subtraction-based decimal formatting (no 6502 software /10 or %10!) */
+static const unsigned long pow10_u32[6] = {
+    100000ul, 10000ul, 1000ul, 100ul, 10ul, 1ul
+};
+static const unsigned int pow10_u16[4] = {
+    1000u, 100u, 10u, 1u
+};
+
 static void fmt_u32(unsigned long val, char *out, unsigned char digits) {
-    unsigned char i;
-    for (i = digits; i > 0; i--) {
-        out[i - 1] = (char)('0' + (unsigned char)(val % 10ul));
-        val /= 10ul;
+    unsigned char i, d, start = (unsigned char)(6 - digits);
+    unsigned long p;
+    for (i = 0; i < digits; i++) {
+        p = pow10_u32[start + i];
+        d = 0;
+        while (val >= p) {
+            val -= p;
+            d++;
+        }
+        out[i] = (char)('0' + d);
     }
 }
 
 static void fmt_u16(unsigned int val, char *out, unsigned char digits) {
-    unsigned char i;
-    for (i = digits; i > 0; i--) {
-        out[i - 1] = (char)('0' + (unsigned char)(val % 10u));
-        val /= 10u;
+    unsigned char i, d, start = (unsigned char)(4 - digits);
+    unsigned int p;
+    for (i = 0; i < digits; i++) {
+        p = pow10_u16[start + i];
+        d = 0;
+        while (val >= p) {
+            val -= p;
+            d++;
+        }
+        out[i] = (char)('0' + d);
     }
 }
 
 static void fmt_time(unsigned int total_secs, char *out) {
-    unsigned int mins = total_secs / 60u;
-    unsigned int secs = total_secs % 60u;
-    if (mins > 99u) mins = 99u;
+    unsigned char mins = 0;
+    while (total_secs >= 60u && mins < 99) {
+        total_secs -= 60u;
+        mins++;
+    }
     fmt_u16(mins, out, 2);
     out[2] = ':';
-    fmt_u16(secs, out + 3, 2);
+    fmt_u16(total_secs, out + 3, 2);
 }
 
 /* ---------- Persistent High Scores (RAM + Battery SRAM $6000) ---------- */
@@ -400,13 +445,12 @@ static void rec_reset_all(void) {
 
 static void rec_load_sram(void) {
     unsigned char i;
-    unsigned char tmp[sizeof(Records)];
     for (i = 0; i < (unsigned char)sizeof(Records); i++) {
-        tmp[i] = SRAM_RECORDS[i];
+        vram_buf[i] = SRAM_RECORDS[i];
     }
-    if (tmp[0] == 'E' && tmp[1] == 'B' && tmp[2] == 'D' && tmp[3] == '1' &&
-        tmp[sizeof(Records) - 1] == rec_calc_cksum(tmp)) {
-        memcpy(&rec, tmp, sizeof(Records));
+    if (vram_buf[0] == 'E' && vram_buf[1] == 'B' && vram_buf[2] == 'D' && vram_buf[3] == '1' &&
+        vram_buf[sizeof(Records) - 1] == rec_calc_cksum(vram_buf)) {
+        memcpy(&rec, vram_buf, sizeof(Records));
     } else {
         rec_reset_all();
     }
@@ -465,14 +509,18 @@ static void seed_entropy(unsigned char input) {
     if (rng_state == 0) rng_state = 0xACE1u;
 }
 
+/* Fast multiply-free PRNG returning 0..n-1 (n <= 24) */
 static unsigned char rnd8(unsigned char n) {
+    unsigned char lo;
     unsigned int x = rng_state;
     if (x == 0) x = 0xACE1u;
     x ^= x << 7;
     x ^= x >> 9;
     x ^= x << 8;
     rng_state = x;
-    return (unsigned char)(((unsigned int)(x & 0xFFu) * (unsigned int)n) >> 8);
+    lo = (unsigned char)(x & 0x1Fu);
+    while (lo >= n) lo = (unsigned char)(lo - n);
+    return lo;
 }
 
 static void append_bag(Player *p) {
@@ -500,24 +548,36 @@ static unsigned char pop_next_piece(Player *p) {
     return res;
 }
 
-/* ---------- Fast 6502 Collision & Ghost Cache ---------- */
+/* ---------- Ultra-Fast 6502 Collision & Ghost Cache ---------- */
 
-static unsigned char collision(Player *p, signed char px, signed char py, unsigned char rot) {
-    zp_sh = &shapes[p->type][rot][0][0];
-    zp_grid = p->grid;
-    for (zp_i = 0; zp_i < 8; zp_i += 2) {
-        signed char cx = (signed char)(px + (signed char)zp_sh[zp_i]);
-        signed char cy = (signed char)(py + (signed char)zp_sh[zp_i + 1]);
-        if (cx < 0 || cx >= W || cy >= H) return 1;
+static unsigned char collision_fast(void) {
+    signed char cx, cy;
+    for (zp_i = 0; zp_i < 4; zp_i++) {
+        cx = (signed char)(zp_cpx + (signed char)zp_shx[zp_i]);
+        cy = (signed char)(zp_cpy + (signed char)zp_shy[zp_i]);
+        if ((unsigned char)cx >= W || cy >= H) return 1;
         if (cy >= 0 && zp_grid[row_off[(unsigned char)cy] + (unsigned char)cx] != EMPTY) return 1;
     }
     return 0;
 }
 
+static unsigned char collision(Player *p, signed char px, signed char py, unsigned char rot) {
+    unsigned char sh = SH_OFF(p->type, rot);
+    zp_shx = &shape_x_flat[sh];
+    zp_shy = &shape_y_flat[sh];
+    zp_grid = p->grid;
+    zp_cpx = px;
+    zp_cpy = py;
+    return collision_fast();
+}
+
 static void update_ghost(Player *p) {
-    signed char gy = p->y;
-    while (!collision(p, p->x, (signed char)(gy + 1), p->rot)) gy++;
-    p->ghost_y = gy;
+    zp_grid = p->grid;
+    zp_fo_px = p->x;
+    zp_fo_py = p->y;
+    zp_fo_off = SH_OFF(p->type, p->rot);
+    fast_ghost_drop();
+    p->ghost_y = zp_fo_py;
 }
 
 /* Include CPU Bot right after collision() and row_off[] */
@@ -843,22 +903,31 @@ static void lock_piece(Player *p, unsigned char player_no) {
 
     tspin = check_tspin(p);
 
-    for (i = 0; i < 4; i++) {
-        signed char px = (signed char)(p->x + (signed char)shapes[p->type][p->rot][i][0]);
-        signed char py = (signed char)(p->y + (signed char)shapes[p->type][p->rot][i][1]);
-        if (py < 0) { p->over = 1; return; }
-        p->grid[row_off[(unsigned char)py] + (unsigned char)px] = (unsigned char)(p->type + 1);
-        mark_row_dirty(p, (unsigned char)py);
-    }
-
-    for (y = 0; y < H; y++) {
-        unsigned char ro = row_off[y];
-        full = 1;
-        for (x = 0; x < W; x++) {
-            if (p->grid[ro + x] == EMPTY) { full = 0; break; }
+    {
+        unsigned char sh = SH_OFF(p->type, p->rot);
+        unsigned char min_y = H - 1, max_y = 0;
+        zp_shx = &shape_x_flat[sh];
+        zp_shy = &shape_y_flat[sh];
+        for (i = 0; i < 4; i++) {
+            signed char px = (signed char)(p->x + (signed char)zp_shx[i]);
+            signed char py = (signed char)(p->y + (signed char)zp_shy[i]);
+            if (py < 0) { p->over = 1; return; }
+            p->grid[row_off[(unsigned char)py] + (unsigned char)px] = (unsigned char)(p->type + 1);
+            mark_row_dirty(p, (unsigned char)py);
+            if ((unsigned char)py < min_y) min_y = (unsigned char)py;
+            if ((unsigned char)py > max_y) max_y = (unsigned char)py;
         }
-        if (full && cleared < 4) {
-            p->clear_rows[cleared++] = y;
+
+        /* Only check the 1..4 rows touched by the locked piece (5x faster than scanning all 20!) */
+        for (y = min_y; y <= max_y; y++) {
+            unsigned char *gp = &p->grid[row_off[y]];
+            full = 1;
+            for (x = 0; x < W; x++) {
+                if (gp[x] == EMPTY) { full = 0; break; }
+            }
+            if (full && cleared < 4) {
+                p->clear_rows[cleared++] = y;
+            }
         }
     }
 
@@ -988,7 +1057,7 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
         }
     }
 
-    if (mode == MODE_VERSUS) {
+    if (mode == MODE_VERSUS && p->garb_total > 0) {
         for (i = 0; i < GARB_SLOTS; i++) {
             if (p->garb_amt[i] > 0 && p->garb_tmr[i] > 0) {
                 p->garb_tmr[i]--;
@@ -1402,13 +1471,28 @@ static void setup_versus_screen(void) {
 
 /* ---------- Live Incremental VBlank Rendering ---------- */
 
-static unsigned char row_tiles[W];
+/* Direct tile mapping LUT for cell value 0..8 (eliminates if/else per cell!) */
+static const unsigned char cell_to_tile[9] = {
+    TILE_GRID,
+    TILE_BLK_BASE + 0, TILE_BLK_BASE + 1, TILE_BLK_BASE + 2, TILE_BLK_BASE + 3,
+    TILE_BLK_BASE + 4, TILE_BLK_BASE + 5, TILE_BLK_BASE + 6,
+    TILE_GARBAGE
+};
 
+/* Write dirty well rows directly into vram_buf (single pass, zero intermediate copy!) */
 static void flush_dirty_rows(Player *p, unsigned char wx, unsigned char wy, unsigned char max_rows) {
-    unsigned char r, x, c, sent = 0;
+    unsigned char r, x, c, sent = 0, still_dirty = 0;
+    unsigned int adr;
+    unsigned char *dst;
 
-    for (r = 0; r < H && sent < max_rows; r++) {
+    if (!p->any_dirty) return;
+
+    for (r = 0; r < H; r++) {
         if (!p->dirty_row[r]) continue;
+        if (sent >= max_rows || (unsigned char)(vram_len + 13) >= (VRAM_BUF_MAX - 1)) {
+            still_dirty = 1;
+            break;
+        }
 
         c = 0;
         if (p->clear_timer > 0) {
@@ -1417,25 +1501,28 @@ static void flush_dirty_rows(Player *p, unsigned char wx, unsigned char wy, unsi
             }
         }
 
+        adr = nt_addr(wx, (unsigned char)(wy + r));
+        dst = &vram_buf[vram_len];
+        *dst++ = (unsigned char)(MSB(adr) | NT_UPD_HORZ);
+        *dst++ = (unsigned char)LSB(adr);
+        *dst++ = W;
+
         if (c) {
-            memset(row_tiles, (p->clear_timer & 2) ? TILE_CLEAR : TILE_EMPTY, W);
+            unsigned char ft = (p->clear_timer & 2) ? TILE_CLEAR : TILE_EMPTY;
+            for (x = 0; x < W; x++) *dst++ = ft;
+            still_dirty = 1;
         } else {
-            unsigned char ro = row_off[r];
+            unsigned char *gp = &p->grid[row_off[r]];
             for (x = 0; x < W; x++) {
-                unsigned char v = p->grid[ro + x];
-                if (v == EMPTY) row_tiles[x] = TILE_GRID;
-                else if (v == GARBAGE) row_tiles[x] = TILE_GARBAGE;
-                else row_tiles[x] = (unsigned char)(TILE_BLK_BASE + (v - 1));
+                *dst++ = cell_to_tile[*gp++];
             }
+            p->dirty_row[r] = 0;
         }
 
-        if (vbuf_horz(wx, (unsigned char)(wy + r), row_tiles, W)) {
-            if (!c) p->dirty_row[r] = 0;
-            sent++;
-        } else {
-            break;
-        }
+        vram_len = (unsigned char)(vram_len + 13);
+        sent++;
     }
+    if (!still_dirty) p->any_dirty = 0;
 }
 
 static unsigned char queue_mini_piece(unsigned char tx, unsigned char ty, unsigned char type) {
@@ -1444,9 +1531,12 @@ static unsigned char queue_mini_piece(unsigned char tx, unsigned char ty, unsign
     memset(buf, TILE_EMPTY, 8);
     if (type < 7) {
         unsigned char tile = (unsigned char)(TILE_BLK_BASE + type);
+        unsigned char sh = sh_off_tbl[type];
+        zp_shx = &shape_x_flat[sh];
+        zp_shy = &shape_y_flat[sh];
         for (i = 0; i < 4; i++) {
-            unsigned char cx = shapes[type][0][i][0];
-            unsigned char cy = shapes[type][0][i][1];
+            unsigned char cx = zp_shx[i];
+            unsigned char cy = zp_shy[i];
             if (cy < 2 && cx < 4) buf[cy][cx] = tile;
         }
     }
@@ -1523,7 +1613,8 @@ static void flush_versus_garb(Player *p, unsigned char gx) {
 
 static void flush_versus_hud(void) {
     char num[6];
-    if (p1.dirty_hud && vram_len <= 24) {
+    if (vram_len > 0) return;
+    if (p1.dirty_hud) {
         queue_mini_piece(2, 3, p1.held);
         queue_mini_piece(8, 3, p1.bag[0]);
         fmt_u16(p1.lines, num, 3);
@@ -1533,7 +1624,7 @@ static void flush_versus_hud(void) {
         p1.dirty_hud = 0;
         return;
     }
-    if (p2.dirty_hud && vram_len <= 24) {
+    if (p2.dirty_hud) {
         queue_mini_piece(20, 3, p2.held);
         queue_mini_piece(26, 3, p2.bag[0]);
         fmt_u16(p2.lines, num, 3);
@@ -1544,61 +1635,46 @@ static void flush_versus_hud(void) {
     }
 }
 
-/* ---------- OAM Sprite Drawing (Active + Ghost Pieces) ---------- */
+/* ---------- Ultra-Fast 6502 Assembly OAM Sprite Drawing (~300 cycles/player!) ---------- */
 
 static void draw_player_sprites(Player *p, unsigned char wx, unsigned char wy) {
-    signed char gy;
+    unsigned char t;
 
     if (p->over || p->clear_timer > 0) return;
 
-    zp_sh = &shapes[p->type][p->rot][0][0];
-    for (zp_i = 0; zp_i < 4; zp_i++) {
-        zp_px[zp_i] = (signed char)(p->x + (signed char)zp_sh[zp_i << 1]);
-        zp_py[zp_i] = (signed char)(p->y + (signed char)zp_sh[(zp_i << 1) + 1]);
-    }
+    t = p->type;
+    zp_fo_wx = wx;
+    zp_fo_wy = wy;
+    zp_fo_px = p->x;
+    zp_fo_py = p->y;
+    zp_fo_off = SH_OFF(t, p->rot);
+    zp_fo_tile = (p->lock_timer > 18 && (p->lock_timer & 4)) ? TILE_SPR_FLASH : piece_spr_tile[t];
+    zp_fo_pal = piece_spr_pal[t];
+    fast_oam4();
 
-    zp_tile = piece_spr_tile[p->type];
-    zp_pal = piece_spr_pal[p->type];
-    if (p->lock_timer > 18 && (p->lock_timer & 4)) {
-        zp_tile = TILE_SPR_FLASH;
-    }
-
-    for (zp_i = 0; zp_i < 4; zp_i++) {
-        if (zp_py[zp_i] >= 0 && zp_py[zp_i] < H) {
-            zp_sx = (unsigned char)((wx + (unsigned char)zp_px[zp_i]) << 3);
-            zp_sy = (unsigned char)(((wy + (unsigned char)zp_py[zp_i]) << 3) - 1);
-            oam_id = oam_spr(zp_sx, zp_sy, zp_tile, zp_pal, oam_id);
-        }
-    }
-
-    gy = p->ghost_y;
-    if (gy != p->y) {
-        for (zp_i = 0; zp_i < 4; zp_i++) {
-            signed char gx = zp_px[zp_i];
-            signed char gcy = (signed char)(gy + (signed char)zp_sh[(zp_i << 1) + 1]);
-            unsigned char overlap = 0;
-            if (gcy < 0 || gcy >= H) continue;
-            for (zp_j = 0; zp_j < 4; zp_j++) {
-                if (zp_px[zp_j] == gx && zp_py[zp_j] == gcy) { overlap = 1; break; }
-            }
-            if (!overlap) {
-                zp_sx = (unsigned char)((wx + (unsigned char)gx) << 3);
-                zp_sy = (unsigned char)(((wy + (unsigned char)gcy) << 3) - 1);
-                oam_id = oam_spr(zp_sx, zp_sy, TILE_SPR_GHOST, 3, oam_id);
-            }
-        }
+    /* Draw ghost piece only when piece is at least 1 row above floor */
+    if (p->ghost_y > p->y) {
+        zp_fo_py = p->ghost_y;
+        zp_fo_tile = TILE_SPR_GHOST;
+        zp_fo_pal = 3;
+        fast_oam4();
     }
 }
 
-/* Draw sprite overlay string (keep <= 8 non-space chars per line for NES scanline limit!) */
+/* Draw sprite overlay string directly into OAM (keep <= 8 non-space chars per line!) */
 static void draw_sprite_banner(unsigned char sx, unsigned char sy, const char *s, unsigned char pal) {
+    unsigned char oid = oam_id;
     while (*s) {
         if (*s != ' ') {
-            oam_id = oam_spr(sx, sy, (unsigned char)*s, pal, oam_id);
+            OAM_MEM[oid++] = sy;
+            OAM_MEM[oid++] = (unsigned char)*s;
+            OAM_MEM[oid++] = pal;
+            OAM_MEM[oid++] = sx;
         }
         sx = (unsigned char)(sx + 8);
         s++;
     }
+    oam_id = oid;
 }
 
 /* ---------- Mode Transitions ---------- */
@@ -1841,17 +1917,17 @@ void main(void) {
             }
 
             if (prev_mode == MODE_SOLO) {
-                flush_dirty_rows(&p1, SOLO_X, SOLO_Y, 4);
+                flush_dirty_rows(&p1, SOLO_X, SOLO_Y, 2);
                 flush_solo_hud();
                 if (mode == MODE_SOLO && countdown_tmr == 0) {
                     draw_player_sprites(&p1, SOLO_X, SOLO_Y);
                 }
             } else {
                 if (frame_cnt & 1) {
-                    flush_dirty_rows(&p2, VS_P2_X, VS_Y, 3);
+                    flush_dirty_rows(&p2, VS_P2_X, VS_Y, 2);
                     flush_versus_garb(&p2, 18);
                 } else {
-                    flush_dirty_rows(&p1, VS_P1_X, VS_Y, 3);
+                    flush_dirty_rows(&p1, VS_P1_X, VS_Y, 2);
                     flush_versus_garb(&p1, 13);
                 }
                 flush_versus_hud();

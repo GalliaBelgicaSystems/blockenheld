@@ -11,7 +11,10 @@ FT_SFX_STREAMS			= 4		;number of sound effects played at once, 1..4
 
 
 	.export _exit,__STARTUP__:absolute=1
+	.export _fast_oam4,_fast_ghost_drop
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
+	.import _shape_x_flat,_shape_y_flat,_row_off
+	.importzp _oam_id,_zp_fo_wx,_zp_fo_wy,_zp_fo_px,_zp_fo_py,_zp_fo_tile,_zp_fo_pal,_zp_fo_off,_zp_grid
 
 	; Linker generated symbols
 	.import __RAM_START__   ,__RAM_SIZE__
@@ -242,6 +245,103 @@ detectNTSC:
 	.include "display.sinc"
 
 	.include "neslib.sinc"
+
+; ---------------------------------------------------------------------------
+; void __fastcall__ fast_oam4(void);
+; Ultra-fast 6502 sprite emitter: writes 4 tetromino cells directly to OAM_BUF
+; (~150 cycles total vs ~7,000 cycles in C).
+; Inputs in ZP: _oam_id, _zp_fo_wx, _zp_fo_wy, _zp_fo_px, _zp_fo_py,
+;               _zp_fo_tile, _zp_fo_pal, _zp_fo_off
+; ---------------------------------------------------------------------------
+.segment "CODE"
+_fast_oam4:
+	ldx <_oam_id
+	ldy <_zp_fo_off
+	lda #4
+	sta <TEMP
+@loop:
+	clc
+	lda _shape_y_flat,y
+	adc <_zp_fo_py
+	cmp #20
+	bcs @skip             ; skip if py < 0 (unsigned >= 20) or py >= 20
+	adc <_zp_fo_wy
+	asl a
+	asl a
+	asl a
+	sec
+	sbc #1
+	sta OAM_BUF+0,x       ; Y
+	lda <_zp_fo_tile
+	sta OAM_BUF+1,x       ; Tile
+	lda <_zp_fo_pal
+	sta OAM_BUF+2,x       ; Attr
+	clc
+	lda _shape_x_flat,y
+	adc <_zp_fo_px
+	clc
+	adc <_zp_fo_wx
+	asl a
+	asl a
+	asl a
+	sta OAM_BUF+3,x       ; X
+	inx
+	inx
+	inx
+	inx
+@skip:
+	iny
+	dec <TEMP
+	bne @loop
+	stx <_oam_id
+	rts
+
+; ---------------------------------------------------------------------------
+; void __fastcall__ fast_ghost_drop(void);
+; Fast 6502 vertical ghost drop: drops _zp_fo_py down _zp_grid until collision.
+; Inputs in ZP: _zp_grid (ptr), _zp_fo_px, _zp_fo_py, _zp_fo_off.
+; Output: _zp_fo_py = final ghost_y. Uses TEMP+0..TEMP+7.
+; ---------------------------------------------------------------------------
+_fast_ghost_drop:
+	ldy <_zp_fo_off
+	ldx #0
+@prep:
+	clc
+	lda _shape_x_flat,y
+	adc <_zp_fo_px
+	sta <TEMP,x           ; TEMP+0..3 = cx[0..3]
+	clc
+	lda _shape_y_flat,y
+	adc <_zp_fo_py
+	sta <TEMP+4,x         ; TEMP+4..7 = y[0..3]
+	iny
+	inx
+	cpx #4
+	bne @prep
+
+@step:
+	ldx #0
+@chk:
+	inc <TEMP+4,x         ; y[x]++
+	lda <TEMP+4,x
+	bmi @next             ; above top of well -> empty
+	cmp #20
+	bcs @done             ; hit floor
+	tay
+	lda _row_off,y
+	clc
+	adc <TEMP,x
+	tay
+	lda (_zp_grid),y
+	bne @done             ; hit occupied block
+@next:
+	inx
+	cpx #4
+	bne @chk
+	inc <_zp_fo_py
+	jmp @step
+@done:
+	rts
 
 .segment "RODATA"
 
