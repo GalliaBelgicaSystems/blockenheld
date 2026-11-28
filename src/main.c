@@ -7,13 +7,11 @@
  * Code & Apotris-derived CHR assets: GNU AGPL v3 (see ../LICENSE).
  * Vendored NESLIB (neslib.h / neslib.sinc / display.sinc / crt0.s): zlib.
  *
- * Modes:
- *   - 1P Marathon   (endless, levels 1..19 up to 20G)
- *   - 1P 40L Sprint (clear 40 lines as fast as possible)
- *   - 1P 2M Ultra   (2-minute score attack)
- *   - 1P Dig Mode   (clear 10 pre-filled garbage rows)
- *   - 1P vs CPU Bot (Easy / Med / Hard Apotris-style heuristic bot)
- *   - 2P Local VS   (simultaneous two-controller versus; netplay via emulator)
+ * Modes (11 total):
+ *   - 1P Solo: Marathon, 40L Sprint, 2M Ultra, Dig Mode, Cheese Dig,
+ *              Master 20G, Invisible Phantom, 4-Wide REN Trainer
+ *   - VS/Boss: Kaartenheld Dungeon Gauntlet (4-stage Boss Rush),
+ *              VS CPU Bot (Easy / Med / Hard), 2P Local Versus
  *
  * Controls (Player 1 = Pad 1, Player 2 = Pad 2):
  *   Left / Right : Move (Apotris DAS=8, ARR=2)
@@ -47,6 +45,7 @@
 #define MODE_CREDITS  6
 #define MODE_SCORES   7
 #define MODE_OPTIONS  8
+#define MODE_MANUAL   9
 
 #define GMODE_MARATHON 0
 #define GMODE_SPRINT   1
@@ -393,6 +392,29 @@ static void put_off(unsigned char x, unsigned char y, unsigned char tile) {
 static void text_off(unsigned char x, unsigned char y, const char *s) {
     vram_adr(nt_addr(x, y));
     while (*s) vram_put((unsigned char)*s++);
+}
+
+static void draw_attr_list(const unsigned char *p) {
+    while (*p != 0xFF) {
+        attr_rect(p[0], p[1], p[2], p[3], p[4]);
+        p += 5;
+    }
+    attr_flush_off();
+}
+
+static void draw_text_list(const char *s) {
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p != 0xFF) {
+        unsigned char x = *p++;
+        unsigned char y = *p++;
+        text_off(x, y, (const char *)p);
+        while (*p++) {}
+    }
+}
+
+static void add_score_lvl(Player *p, unsigned int pts) {
+    unsigned char lv = p->level;
+    while (lv--) p->score += (unsigned long)pts;
 }
 
 /* ---------- VBlank VRAM Buffer Helpers (Flicker-Free) ---------- */
@@ -790,7 +812,7 @@ static void zone_release(void) {
     }
     mark_all_rows_dirty(&p1);
     p1.lines += zl;
-    p1.score += (unsigned long)zl * 400ul * (unsigned long)p1.level;
+    add_score_lvl(&p1, (unsigned int)zl * 400u);
     p1.callout_id = (zl >= 8) ? CALLOUT_OCTO : CALLOUT_ZONE;
     p1.callout_tmr = 90;
     p1.over = 0;
@@ -1227,10 +1249,10 @@ static void lock_piece(unsigned char player_no) {
     if (cleared == 0) {
         if (tspin != 0) {
             if (tspin == 2) {
-                if (mode == MODE_SOLO) zp_p->score += (unsigned long)tspin_full_pts[0] * (unsigned long)zp_p->level;
+                if (mode == MODE_SOLO) add_score_lvl(zp_p, tspin_full_pts[0]);
                 zp_p->callout_id = CALLOUT_TSPIN;
             } else {
-                if (mode == MODE_SOLO) zp_p->score += (unsigned long)tspin_mini_pts[0] * (unsigned long)zp_p->level;
+                if (mode == MODE_SOLO) add_score_lvl(zp_p, tspin_mini_pts[0]);
                 zp_p->callout_id = CALLOUT_TS_MINI;
             }
             zp_p->callout_tmr = 50;
@@ -1307,7 +1329,7 @@ static void lock_piece(unsigned char player_no) {
     }
 
     if (mode == MODE_SOLO) {
-        zp_p->score += (unsigned long)base_pts * (unsigned long)zp_p->level;
+        add_score_lvl(zp_p, base_pts);
         if (rec.opt_zone && game_mode != GMODE_4WIDE) {
             unsigned char zm = (unsigned char)(EXT->zone_meter + (cleared << 1));
             EXT->zone_meter = (zm > 16) ? 16 : zm;
@@ -1519,19 +1541,18 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
 /* ---------- Static Screen Drawing (PPU Off on Transitions Only) ---------- */
 
 static void draw_well_frame_off(unsigned char wx, unsigned char wy) {
-    unsigned char r, x;
+    unsigned char r;
     put_off((unsigned char)(wx - 1), (unsigned char)(wy - 1), TILE_FRM_TL);
-    for (x = 0; x < W; x++) put_off((unsigned char)(wx + x), (unsigned char)(wy - 1), TILE_FRM_T);
-    put_off((unsigned char)(wx + W), (unsigned char)(wy - 1), TILE_FRM_TR);
+    vram_fill(TILE_FRM_T, W);
+    vram_put(TILE_FRM_TR);
     for (r = 0; r < H; r++) {
         put_off((unsigned char)(wx - 1), (unsigned char)(wy + r), TILE_FRM_L);
-        vram_adr(nt_addr(wx, (unsigned char)(wy + r)));
         vram_fill(TILE_GRID, W);
-        put_off((unsigned char)(wx + W), (unsigned char)(wy + r), TILE_FRM_R);
+        vram_put(TILE_FRM_R);
     }
     put_off((unsigned char)(wx - 1), (unsigned char)(wy + H), TILE_FRM_BL);
-    for (x = 0; x < W; x++) put_off((unsigned char)(wx + x), (unsigned char)(wy + H), TILE_FRM_B);
-    put_off((unsigned char)(wx + W), (unsigned char)(wy + H), TILE_FRM_BR);
+    vram_fill(TILE_FRM_B, W);
+    vram_put(TILE_FRM_BR);
 }
 
 static void draw_garb_meter_off(unsigned char gx, unsigned char gy) {
@@ -1600,63 +1621,58 @@ static void put_time_off(unsigned char x, unsigned char y, unsigned int s) {
     text_off(x, y, b);
 }
 
+static const unsigned char menu_attrs[] = {
+    6,2,20,2,1,  6,4,20,2,3,  4,8,24,12,0,  4,20,24,4,3,  4,26,24,2,1,  0xFF
+};
+static const char menu_texts[] =
+    "\x0A\x03" "BLOCKENHELD\0"
+    "\x07\x05" "A KAARTENHELD TALE\0"
+    "\x08\x09" "MODE:  MARATHON\0"
+    "\x08\x0B" "LEVEL: 01\0"
+    "\x08\x0D" "MUSIC: BATTLE\0"
+    "\x08\x0F" "START GAME\0"
+    "\x08\x10" "OPTIONS\0"
+    "\x08\x11" "INSTRUCTIONS\0"
+    "\x08\x12" "HIGH SCORES\0"
+    "\x08\x13" "CREDITS\0"
+    "\x05\x15" "L/R:MOVE   DN:SOFT\0"
+    "\x05\x16" "UP:DROP    A/B:ROT\0"
+    "\x05\x17" "SEL:HOLD  STA:PAUSE\0"
+    "\x05\x1A" "GALLIA BELGICA SYSTEMS\0"
+    "\xFF";
+
 static void setup_menu_screen(void) {
     begin_screen_off(1);
-
-    attr_rect(6, 2, 20, 2, 1);    /* BLOCKENHELD in Kaartenheld Crimson */
-    attr_rect(6, 4, 20, 2, 3);    /* A KAARTENHELD TALE in Forest Green */
-    attr_rect(4, 8, 24, 12, 0);   /* Menu items in Espresso on Parchment */
-    attr_rect(4, 20, 24, 4, 3);   /* Controls in Forest Green */
-    attr_rect(4, 25, 24, 2, 1);   /* Gallia Belgica Systems in Crimson */
-    attr_flush_off();
-
-    text_off(10, 3, "BLOCKENHELD");
-    text_off(7, 5, "A KAARTENHELD TALE");
+    draw_attr_list(menu_attrs);
     draw_divider_off(6, 7, 20);
-
-    text_off(6, 9,  "  MODE:  MARATHON  ");
-    text_off(6, 11, "  LEVEL: 01        ");
-    text_off(6, 13, "  MUSIC: BATTLE    ");
-    text_off(6, 15, "  START GAME");
-    text_off(6, 16, "  OPTIONS");
-    text_off(6, 17, "  HIGH SCORES");
-    text_off(6, 18, "  CREDITS");
-
     draw_divider_off(4, 20, 24);
-
-    text_off(5, 21, "L/R:MOVE   DN:SOFT");
-    text_off(5, 22, "UP:DROP    A/B:ROT");
-    text_off(5, 23, "SEL:HOLD  STA:PAUSE");
-
-    text_off(5, 26, "GALLIA BELGICA SYSTEMS");
-
+    draw_text_list(menu_texts);
     ppu_on_all();
     menu_dirty = 1;
 }
 
+static const unsigned char options_attrs[] = {
+    6,2,20,2,1,  4,6,24,16,0,  4,24,24,4,3,  0xFF
+};
+static const char options_texts[] =
+    "\x0C\x03" "OPTIONS\0"
+    "\x08\x07" "THEME:\0"
+    "\x08\x09" "DAS:\0"
+    "\x08\x0B" "ARR:\0"
+    "\x08\x0D" "GHOST:\0"
+    "\x08\x0F" "ALLSPIN:\0"
+    "\x08\x11" "ZONE:\0"
+    "\x08\x13" "VS SETS:\0"
+    "\x08\x15" "VS HDCP:\0"
+    "\x05\x19" "L/R:EDIT  STA/B:BACK\0"
+    "\xFF";
+
 static void setup_options_screen(void) {
     begin_screen_off(1);
-
-    attr_rect(6, 2, 20, 2, 1);    /* OPTIONS in Crimson */
-    attr_rect(4, 6, 24, 16, 0);   /* Settings in Espresso */
-    attr_rect(4, 24, 24, 4, 3);   /* Controls footer in Forest Green */
-    attr_flush_off();
-
-    text_off(12, 3, "OPTIONS");
+    draw_attr_list(options_attrs);
     draw_divider_off(6, 5, 20);
-
-    text_off(6, 7,  "  THEME:");
-    text_off(6, 9,  "  DAS:");
-    text_off(6, 11, "  ARR:");
-    text_off(6, 13, "  GHOST:");
-    text_off(6, 15, "  ALLSPIN:");
-    text_off(6, 17, "  ZONE:");
-    text_off(6, 19, "  VS SETS:");
-    text_off(6, 21, "  VS HDCP:");
-
     draw_divider_off(4, 23, 24);
-    text_off(5, 25, "L/R:EDIT  STA/B:BACK");
-
+    draw_text_list(options_texts);
     ppu_on_all();
     EXT->opt_dirty = 1;
 }
@@ -1689,113 +1705,198 @@ static void update_options_vbuf(void) {
     }
 }
 
+static const unsigned char manual_attrs[] = {
+    6,2,20,2,1,  2,4,28,2,3,  2,6,28,18,0,  2,24,28,4,3,  0xFF
+};
+static const char man_p0[] =
+    "\x04\x04" "1/6 CONTROLS\0"
+    "\x02\x07" "L/R    : MOVE (DAS/ARR)\0"
+    "\x02\x09" "DOWN   : SOFT DROP (+1/R)\0"
+    "\x02\x0B" "UP     : HARD DROP (+2/R)\0"
+    "\x02\x0D" "A / B  : ROT CW/CCW (IRS)\0"
+    "\x02\x0F" "SELECT : HOLD SWAP  (IHS)\0"
+    "\x02\x11" "SEL+DN : ZONE MODE (>=50%)\0"
+    "\x02\x13" "SEL+STA: QUICK-RESTART\0"
+    "\x02\x15" "START  : PAUSE / CONFIRM\0"
+    "\x02\x17" "PAUSE  : STA=PLAY SEL=MENU\0"
+    "\xFF";
+static const char man_p1[] =
+    "\x04\x04" "2/6 SOLO MODES (1-4)\0"
+    "\x02\x07" "1. MARATHON\0"
+    "\x05\x08" "ENDLESS LV 1-19 TO 20G\0"
+    "\x02\x0A" "2. 40L SPRINT\0"
+    "\x05\x0B" "CLEAR 40 LINES FASTEST\0"
+    "\x02\x0D" "3. 2M ULTRA\0"
+    "\x05\x0E" "2-MINUTE SCORE ATTACK\0"
+    "\x02\x10" "4. DIG MODE\0"
+    "\x05\x11" "CLEAR 10 GARBAGE ROWS\0"
+    "\x02\x14" "ALL 4 SAVE RECORDS IN\0"
+    "\x02\x15" "HIGH SCORES (BATTERY SRAM)\0"
+    "\xFF";
+static const char man_p2[] =
+    "\x04\x04" "3/6 SOLO MODES (5-8)\0"
+    "\x02\x07" "5. CHEESE DIG\0"
+    "\x05\x08" "ENDLESS MESSY GARBAGE\0"
+    "\x02\x0A" "6. MASTER 20G\0"
+    "\x05\x0B" "20G + LOCK 30F->15F\0"
+    "\x02\x0D" "7. INVISIBLE PHANTOM\0"
+    "\x05\x0E" "BLOCKS HIDE WHEN LOCKED\0"
+    "\x02\x10" "8. 4-WIDE REN TRAINER\0"
+    "\x05\x11" "CENTER 4-COL COMBO WELL\0"
+    "\x02\x14" "5 SAVES BEST LINES;\0"
+    "\x02\x15" "6 & 7 SHARE MARATHON BEST\0"
+    "\xFF";
+static const char man_p3[] =
+    "\x04\x04" "4/6 VS & GAUNTLET (9-11)\0"
+    "\x02\x07" "9. KAARTENHELD GAUNTLET\0"
+    "\x05\x08" "4-STAGE BOSS RUSH:\0"
+    "\x05\x0A" "STG1 SLM: EASY / CLEAN\0"
+    "\x05\x0B" "STG2 GOB: MED  / CLEAN\0"
+    "\x05\x0C" "STG3 MIM: MED  / MESSY\0"
+    "\x05\x0D" "BOSS BOS: HARD / MESSY\0"
+    "\x02\x0F" "10. VS CPU BOT\0"
+    "\x06\x10" "EASY/MED/HARD + SETS\0"
+    "\x02\x12" "11. 2P LOCAL VERSUS\0"
+    "\x06\x13" "2 PADS + FT1/3/5+HDCP\0"
+    "\x02\x16" "GAUNT: START ADVANCES FOE\0"
+    "\xFF";
+static const char man_p4[] =
+    "\x04\x04" "5/6 ZONE & MECHANICS\0"
+    "\x02\x07" "ZONE (SOLO, SEL+DN >=50%):\0"
+    "\x03\x08" "FREEZES GRAV & STACKS\0"
+    "\x03\x09" "ROWS FOR ZONE/OCTO BURST\0"
+    "\x02\x0B" "IRS & IHS:\0"
+    "\x03\x0C" "HOLD A/B OR SEL ON SPAWN\0"
+    "\x02\x0E" "SPINS (T-SPIN & ALL-SPIN):\0"
+    "\x03\x0F" "3-CORNER T OR IMMOBILE\0"
+    "\x02\x11" "GAME FEEL & DANGER:\0"
+    "\x03\x12" "SHAKE, PANIC BPM + BORDER\0"
+    "\x02\x14" "RUN STATS:\0"
+    "\x03\x15" "GAMEOVER SHOWS PPS:X.X\0"
+    "\xFF";
+static const char man_p5[] =
+    "\x04\x04" "6/6 OPTIONS & SCORES\0"
+    "\x02\x07" "OPTIONS (SAVED TO SRAM):\0"
+    "\x03\x09" "THEME: PARCHMNT / FOREST\0"
+    "\x0A\x0A" "CASTLE / DUNGEON\0"
+    "\x03\x0C" "DAS (06-12) & ARR (1-3)\0"
+    "\x03\x0E" "GHOST / ALLSPIN / ZONE\0"
+    "\x03\x10" "VS SETS: FT1 / FT3 / FT5\0"
+    "\x03\x12" "VS HDCP: 0R-6R P1 GARB\0"
+    "\x02\x14" "MUSIC: BATTLE / OPENING\0"
+    "\x02\x16" "HIGH SCORES: SEL+B RESETS\0"
+    "\xFF";
+static const char *const man_pages[6] = {
+    man_p0, man_p1, man_p2, man_p3, man_p4, man_p5
+};
+
+static void setup_manual_screen(void) {
+    begin_screen_off(1);
+    draw_attr_list(manual_attrs);
+    text_off(10, 2, "INSTRUCTIONS");
+    draw_divider_off(4, 5, 24);
+    draw_text_list(man_pages[EXT->opt_sel % 6]);
+    draw_divider_off(4, 24, 24);
+    text_off(4, 26, "L/R/A:PAGE   STA/B:BACK");
+    ppu_on_all();
+}
+
+static const unsigned char scores_attrs[] = {
+    6,2,20,2,1,  2,6,28,16,0,  2,10,28,2,3,  2,16,28,2,3,  2,24,28,4,1,  0xFF
+};
+static const char scores_texts[] =
+    "\x0A\x03" "HIGH SCORES\0"
+    "\x04\x07" "1P MARATHON\0"
+    "\x06\x08" "SCR:\0"
+    "\x12\x08" "L:\0"
+    "\x04\x0A" "40-LINE SPRINT\0"
+    "\x06\x0B" "BEST TIME:\0"
+    "\x04\x0D" "2-MINUTE ULTRA\0"
+    "\x06\x0E" "BEST SCR:\0"
+    "\x04\x10" "DIG GARBAGE MODE\0"
+    "\x06\x11" "BEST TIME:\0"
+    "\x04\x13" "CPU:\0"
+    "\x0B\x13" "/\0"
+    "\x11\x13" "GAUNT:\0"
+    "\x04\x15" "CHEESE BEST:\0"
+    "\x08\x19" "SEL+B: RESET\0"
+    "\x07\x1B" "START/A:  BACK\0"
+    "\xFF";
+
 static void setup_scores_screen(void) {
     char buf[8];
     begin_screen_off(1);
-
-    attr_rect(6, 2, 20, 2, 1);    /* HIGH SCORES header in Kaartenheld Crimson */
-    attr_rect(2, 6, 28, 16, 0);   /* Records in Espresso on Parchment */
-    attr_rect(2, 10, 28, 2, 3);   /* Sprint accent in Forest Green */
-    attr_rect(2, 16, 28, 2, 3);   /* Dig accent in Forest Green */
-    attr_rect(2, 24, 28, 4, 1);   /* Reset / back footer in Crimson */
-    attr_flush_off();
-
-    text_off(10, 3, "HIGH SCORES");
+    draw_attr_list(scores_attrs);
     draw_divider_off(6, 5, 20);
+    draw_text_list(scores_texts);
 
-    text_off(4, 7, "1P MARATHON");
-    text_off(6, 8, "SCR:");
     fmt_u32(rec.best_marathon, buf, 6); buf[6] = 0;
     text_off(10, 8, buf);
-    text_off(18, 8, "L:");
     put_u16_off(20, 8, rec.best_marathon_lines, 4);
-
-    text_off(4, 10, "40-LINE SPRINT");
-    text_off(6, 11, "BEST TIME: ");
     put_time_off(17, 11, rec.best_sprint_secs);
-
-    text_off(4, 13, "2-MINUTE ULTRA");
-    text_off(6, 14, "BEST SCR:  ");
     fmt_u32(rec.best_ultra, buf, 6); buf[6] = 0;
     text_off(17, 14, buf);
-
-    text_off(4, 16, "DIG GARBAGE MODE");
-    text_off(6, 17, "BEST TIME: ");
     put_time_off(17, 17, rec.best_dig_secs);
-
-    text_off(4, 19, "CPU:");
     put_u16_off(8, 19, rec.cpu_wins, 3);
-    text_off(11, 19, "/");
     put_u16_off(12, 19, rec.cpu_games, 3);
-    text_off(17, 19, "GAUNT:");
     put_u16_off(23, 19, rec.gauntlet_clears, 3);
-
-    text_off(4, 21, "CHEESE BEST:");
     put_u16_off(17, 21, rec.best_cheese, 4);
 
     draw_divider_off(4, 23, 24);
-    text_off(8, 25, "SEL+B: RESET");
-    text_off(7, 27, "START/A:  BACK");
-
     ppu_on_all();
 }
+
+static const unsigned char credits_attrs[] = {
+    6,2,20,2,1,  4,6,24,4,0,  2,10,28,6,1,  2,16,28,8,3,  6,24,20,4,0,  0xFF
+};
+static const char credits_texts[] =
+    "\x0C\x03" "CREDITS\0"
+    "\x0A\x07" "BLOCKENHELD\0"
+    "\x05\x08" "GALLIA BELGICA SYSTEMS\0"
+    "\x08\x0A" "BASED ON APOTRIS\0"
+    "\x04\x0B" "BY AKOUZOUKOS & CONTRIBS\0"
+    "\x0A\x0C" "APOTRIS.COM\0"
+    "\x04\x0E" "GAMEPLAY & BLOCK SPRITES\0"
+    "\x04\x0F" "PORTED UNDER GNU AGPL V3\0"
+    "\x05\x11" "ART BY FLORENT BERAULT\0"
+    "\x06\x12" "MUSIC BY JONAS BRYAN\0"
+    "\x05\x13" "CODE:  BRUNO RODRIGUES\0"
+    "\x05\x15" "NESLIB BY SHIRU / CLBR\0"
+    "\x09\x16" "(ZLIB LICENSE)\0"
+    "\x08\x19" "PRESS ANY BUTTON\0"
+    "\xFF";
 
 static void setup_credits_screen(void) {
     begin_screen_off(1);
-
-    attr_rect(6, 2, 20, 2, 1);    /* CREDITS in Kaartenheld Crimson */
-    attr_rect(4, 6, 24, 4, 0);    /* Blockenheld / GBS in Espresso */
-    attr_rect(2, 10, 28, 6, 1);   /* Apotris citation in Crimson */
-    attr_rect(2, 16, 28, 8, 3);   /* Kaartenheld team & NESLIB in Forest Green */
-    attr_rect(6, 24, 20, 4, 0);   /* Press Any Button in Espresso */
-    attr_flush_off();
-
-    text_off(12, 3, "CREDITS");
+    draw_attr_list(credits_attrs);
     draw_divider_off(6, 5, 20);
-
-    text_off(10, 7, "BLOCKENHELD");
-    text_off(5, 8, "GALLIA BELGICA SYSTEMS");
-
-    text_off(8, 10, "BASED ON APOTRIS");
-    text_off(4, 11, "BY AKOUZOUKOS & CONTRIBS");
-    text_off(10, 12, "APOTRIS.COM");
-    text_off(4, 14, "GAMEPLAY & BLOCK SPRITES");
-    text_off(4, 15, "PORTED UNDER GNU AGPL V3");
-
-    text_off(5, 17, "ART BY FLORENT BERAULT");
-    text_off(6, 18, "MUSIC BY JONAS BRYAN");
-    text_off(5, 19, "CODE:  BRUNO RODRIGUES");
-    text_off(5, 21, "NESLIB BY SHIRU / CLBR");
-    text_off(9, 22, "(ZLIB LICENSE)");
-
-    text_off(8, 25, "PRESS ANY BUTTON");
-
+    draw_text_list(credits_texts);
     ppu_on_all();
 }
 
+static const unsigned char solo_attrs[] = {
+    6,2,20,2,1,  10,6,10,20,2,  2,4,6,2,3,  22,4,6,2,3,
+    2,6,6,4,2,   22,6,6,12,2,   2,22,6,2,1,  0xFF
+};
+static const char solo_texts[] =
+    "\x02\x05" "HOLD\0"
+    "\x02\x0C" "SCORE\0"
+    "\x02\x12" "LEVEL\0"
+    "\x17\x05" "NEXT\0"
+    "\xFF";
+
 static void setup_solo_screen(void) {
     begin_screen_off(0);
-
-    attr_rect(6, 2, 20, 2, 1);    /* Solo mode title in Crimson */
-    attr_rect(10, 6, 10, 20, 2);  /* Dark Obsidian well + Mithril locked blocks (exact 16x16 aligned!) */
-    attr_rect(2, 4, 6, 2, 3);     /* HOLD label in Forest Green */
-    attr_rect(22, 4, 6, 2, 3);    /* NEXT label in Forest Green */
-    attr_rect(2, 6, 6, 4, 2);     /* HOLD mini-piece (black outline + mithril on parchment) */
-    attr_rect(22, 6, 6, 12, 2);   /* NEXT 1..3 mini-pieces */
-    attr_rect(2, 22, 6, 2, 1);    /* Callout in Crimson */
-    attr_flush_off();
+    draw_attr_list(solo_attrs);
 
     text_off(7, 2, solo_headers[game_mode]);
     draw_well_frame_off(SOLO_X, SOLO_Y);
+    draw_text_list(solo_texts);
 
-    text_off(2, 5, "HOLD");
-    text_off(2, 12, "SCORE");
     if (game_mode == GMODE_SPRINT) text_off(2, 15, "LEFT ");
     else if (game_mode == GMODE_DIG) text_off(2, 15, "GARB ");
     else text_off(2, 15, "LINES");
-    text_off(2, 18, "LEVEL");
 
-    text_off(23, 5, "NEXT");
     if (game_mode == GMODE_MARATHON || game_mode == GMODE_4WIDE ||
         game_mode == GMODE_MASTER || game_mode == GMODE_INVIS) {
         text_off(22, 20, "COMBO");
@@ -1809,42 +1910,38 @@ static void setup_solo_screen(void) {
     ppu_on_all();
 }
 
+static const unsigned char versus_attrs[] = {
+    2,0,10,2,3,  20,0,10,2,3,  14,0,4,2,1,   2,2,10,2,2,
+    20,2,10,2,2, 2,6,10,20,2,  20,6,10,20,2, 12,6,8,20,1,  0xFF
+};
+static const char versus_texts[] =
+    "\x02\x01" "HOLD\0"
+    "\x08\x01" "NEXT\0"
+    "\x14\x01" "HOLD\0"
+    "\x1A\x01" "NEXT\0"
+    "\x0F\x08" "P1\0"
+    "\x02\x1B" "P1 L:000\0"
+    "\xFF";
+
 static void setup_versus_screen(void) {
     begin_screen_off(0);
-    attr_rect(2, 0, 10, 2, 3);    /* P1 HOLD/NEXT labels in Forest Green */
-    attr_rect(20, 0, 10, 2, 3);   /* P2 HOLD/NEXT labels in Forest Green */
-    attr_rect(14, 0, 4, 2, 1);    /* VS badge in Crimson */
-    attr_rect(2, 2, 10, 2, 2);    /* P1 HOLD/NEXT mini-pieces (y=2..3, clean above y=5 border!) */
-    attr_rect(20, 2, 10, 2, 2);   /* P2 HOLD/NEXT mini-pieces (y=2..3) */
-    attr_rect(2, 6, 10, 20, 2);   /* P1 Dark Obsidian well (exact 16x16 aligned!) */
-    attr_rect(20, 6, 10, 20, 2);  /* P2 Dark Obsidian well (exact 16x16 aligned!) */
-    attr_rect(12, 6, 8, 20, 1);   /* Garbage bars + P1/P2 wins in Kaartenheld Crimson & Gold */
-    attr_flush_off();
+    draw_attr_list(versus_attrs);
+    draw_text_list(versus_texts);
 
-    text_off(2, 1, "HOLD");
-    text_off(8, 1, "NEXT");
     if (game_mode == GMODE_GAUNTLET) text_off(14, 1, boss_stage_lbl[EXT->gauntlet_stage & 3]);
     else text_off(15, 1, "VS");
-    text_off(20, 1, "HOLD");
-    text_off(26, 1, "NEXT");
 
     draw_well_frame_off(VS_P1_X, VS_Y);
     draw_well_frame_off(VS_P2_X, VS_Y);
     draw_garb_meter_off(13, VS_Y);
     draw_garb_meter_off(18, VS_Y);
 
-    text_off(15, 8, "P1");
     if (game_mode == GMODE_GAUNTLET) {
         text_off(14, 11, boss_tag[EXT->gauntlet_stage & 3]);
-    } else {
-        text_off(15, 11, (game_mode == GMODE_VS_CPU) ? "AI" : "P2");
-    }
-
-    text_off(2, 27, "P1 L:000");
-    if (game_mode == GMODE_GAUNTLET) {
         text_off(19, 27, boss_tag[EXT->gauntlet_stage & 3]);
         text_off(23, 27, "L:000");
     } else {
+        text_off(15, 11, (game_mode == GMODE_VS_CPU) ? "AI" : "P2");
         text_off(20, 27, (game_mode == GMODE_VS_CPU) ? "AI L:000" : "P2 L:000");
     }
 
@@ -2144,12 +2241,12 @@ static void start_game(void) {
 }
 
 static void update_menu_vbuf(void) {
-    static const unsigned char menu_y[7] = { 9, 11, 13, 15, 16, 17, 18 };
+    static const unsigned char menu_y[8] = { 9, 11, 13, 15, 16, 17, 18, 19 };
     unsigned char i;
     char num[4];
     if (!menu_dirty) return;
     /* Kaartenheld pointing-hand cursor (TILE_CURSOR = 0x12) */
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < 8; i++) {
         vbuf_str(6, menu_y[i], (menu_choice == i) ? "\x12" : " ", 1);
     }
 
@@ -2170,6 +2267,22 @@ static void update_menu_vbuf(void) {
 
     vbuf_str(15, 13, bgm_names[bgm_choice], 7);
     menu_dirty = 0;
+}
+
+static unsigned char step_wrap(unsigned char v, unsigned char maxv, unsigned char right) {
+    if (right) return (v >= maxv) ? 0 : (unsigned char)(v + 1);
+    return (v == 0) ? maxv : (unsigned char)(v - 1);
+}
+
+static void draw_menu_nav_hints(unsigned char y1) {
+    draw_sprite_banner(96, y1, "STA:PLAY", 0);
+    draw_sprite_banner(96, (unsigned char)(y1 + 16), "SEL:MENU", 3);
+}
+
+static void go_menu_sfx(void) {
+    mode = MODE_MENU;
+    setup_menu_screen();
+    sfx_trigger(SFX_MENU);
 }
 
 /* ---------- Main Entry Point ---------- */
@@ -2231,108 +2344,84 @@ void main(void) {
                 (splash_timer > 12 && ((pr1 & (PAD_START | PAD_A)) || (pr2 & (PAD_START | PAD_A))))) {
                 mode = MODE_MENU;
                 setup_menu_screen();
+                bgm_start(BGM_TITLE);
             }
         } else if (mode == MODE_MENU) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
-            if (pr1 & PAD_UP) {
-                menu_choice = (menu_choice == 0) ? 6 : (unsigned char)(menu_choice - 1);
+            if (pr1 & (PAD_UP | PAD_DOWN)) {
+                menu_choice = step_wrap(menu_choice, 7, (pr1 & PAD_DOWN) ? 1 : 0);
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);
-            } else if (pr1 & PAD_DOWN) {
-                menu_choice = (menu_choice == 6) ? 0 : (unsigned char)(menu_choice + 1);
-                menu_dirty = 1;
-                sfx_trigger(SFX_MENU);
-            } else if (pr1 & (PAD_LEFT | PAD_RIGHT)) {
+            } else if ((pr1 & (PAD_LEFT | PAD_RIGHT)) && menu_choice < 3) {
                 unsigned char right = (pr1 & PAD_RIGHT) ? 1 : 0;
                 if (menu_choice == 0) {
-                    if (right) game_mode = (game_mode + 1 >= GMODE_COUNT) ? 0 : (unsigned char)(game_mode + 1);
-                    else game_mode = (game_mode == 0) ? (GMODE_COUNT - 1) : (unsigned char)(game_mode - 1);
+                    game_mode = step_wrap(game_mode, GMODE_COUNT - 1, right);
                     wins1 = 0; wins2 = 0;
                     EXT->gauntlet_stage = 0;
                     EXT->match_over = 0;
-                    menu_dirty = 1;
-                    sfx_trigger(SFX_MENU);
                 } else if (menu_choice == 1) {
-                    if (game_mode == GMODE_VS_CPU) {
-                        if (right) bot_level = (bot_level >= 2) ? 0 : (unsigned char)(bot_level + 1);
-                        else bot_level = (bot_level == 0) ? 2 : (unsigned char)(bot_level - 1);
-                    } else if (game_mode == GMODE_GAUNTLET) {
-                        if (right) EXT->gauntlet_stage = (unsigned char)((EXT->gauntlet_stage + 1) & 3);
-                        else EXT->gauntlet_stage = (unsigned char)((EXT->gauntlet_stage + 3) & 3);
-                    } else {
-                        if (right) { if (start_level < 15) start_level++; }
-                        else { if (start_level > 1) start_level--; }
-                    }
-                    menu_dirty = 1;
-                    sfx_trigger(SFX_MENU);
-                } else if (menu_choice == 2) {
-                    if (right) bgm_choice = (bgm_choice >= 2) ? 0 : (unsigned char)(bgm_choice + 1);
-                    else bgm_choice = (bgm_choice == 0) ? 2 : (unsigned char)(bgm_choice - 1);
-                    menu_dirty = 1;
-                    sfx_trigger(SFX_MENU);
-                }
-            } else if (pr1 & (PAD_START | PAD_A)) {
-                if (menu_choice == 4) {
-                    mode = MODE_OPTIONS;
-                    EXT->opt_sel = 0;
-                    setup_options_screen();
-                    sfx_trigger(SFX_MENU);
-                } else if (menu_choice == 5) {
-                    mode = MODE_SCORES;
-                    setup_scores_screen();
-                    sfx_trigger(SFX_MENU);
-                } else if (menu_choice == 6) {
-                    mode = MODE_CREDITS;
-                    setup_credits_screen();
-                    sfx_trigger(SFX_MENU);
+                    if (game_mode == GMODE_VS_CPU) bot_level = step_wrap(bot_level, 2, right);
+                    else if (game_mode == GMODE_GAUNTLET) EXT->gauntlet_stage = step_wrap(EXT->gauntlet_stage, 3, right);
+                    else start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, right));
                 } else {
+                    bgm_choice = step_wrap(bgm_choice, 2, right);
+                }
+                menu_dirty = 1;
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & (PAD_START | PAD_A)) {
+                if (menu_choice < 4) {
                     start_game();
+                } else {
+                    EXT->opt_sel = 0;
+                    if (menu_choice == 4)      { mode = MODE_OPTIONS; setup_options_screen(); }
+                    else if (menu_choice == 5) { mode = MODE_MANUAL;  setup_manual_screen(); }
+                    else if (menu_choice == 6) { mode = MODE_SCORES;  setup_scores_screen(); }
+                    else                       { mode = MODE_CREDITS; setup_credits_screen(); }
+                    sfx_trigger(SFX_MENU);
                 }
             }
             if (mode == MODE_MENU) {
                 update_menu_vbuf();
             }
+        } else if (mode == MODE_MANUAL) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            if (pr1 & (PAD_LEFT | PAD_RIGHT | PAD_A)) {
+                EXT->opt_sel = step_wrap(EXT->opt_sel, 5, (pr1 & PAD_LEFT) ? 0 : 1);
+                setup_manual_screen();
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & (PAD_START | PAD_B | PAD_SELECT)) {
+                go_menu_sfx();
+            }
         } else if (mode == MODE_OPTIONS) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
-            if (pr1 & PAD_UP) {
-                EXT->opt_sel = (EXT->opt_sel == 0) ? 7 : (unsigned char)(EXT->opt_sel - 1);
-                EXT->opt_dirty = 1;
-                sfx_trigger(SFX_MENU);
-            } else if (pr1 & PAD_DOWN) {
-                EXT->opt_sel = (EXT->opt_sel >= 7) ? 0 : (unsigned char)(EXT->opt_sel + 1);
+            if (pr1 & (PAD_UP | PAD_DOWN)) {
+                EXT->opt_sel = step_wrap(EXT->opt_sel, 7, (pr1 & PAD_DOWN) ? 1 : 0);
                 EXT->opt_dirty = 1;
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & (PAD_LEFT | PAD_RIGHT)) {
                 unsigned char r = (pr1 & PAD_RIGHT) ? 1 : 0;
                 switch (EXT->opt_sel) {
                     case 0:
-                        rec.opt_theme = (unsigned char)((rec.opt_theme + (r ? 1 : 3)) & 3);
+                        rec.opt_theme = step_wrap(rec.opt_theme, 3, r);
                         pal_bg(palette_bg);
                         break;
                     case 1:
-                        if (r) { if (rec.opt_das < 12) rec.opt_das++; }
-                        else   { if (rec.opt_das > 6)  rec.opt_das--; }
+                        rec.opt_das = (unsigned char)(6 + step_wrap((unsigned char)(rec.opt_das - 6), 6, r));
                         break;
                     case 2:
-                        if (r) { if (rec.opt_arr < 3) rec.opt_arr++; }
-                        else   { if (rec.opt_arr > 1) rec.opt_arr--; }
+                        rec.opt_arr = (unsigned char)(1 + step_wrap((unsigned char)(rec.opt_arr - 1), 2, r));
                         break;
                     case 3: rec.opt_ghost   ^= 1; break;
                     case 4: rec.opt_allspin ^= 1; break;
                     case 5: rec.opt_zone    ^= 1; break;
-                    case 6: rec.opt_sets = (unsigned char)((rec.opt_sets + (r ? 1 : 2)) % 3); break;
-                    case 7:
-                        if (r) { if (rec.opt_hdcp < 6) rec.opt_hdcp++; }
-                        else   { if (rec.opt_hdcp > 0) rec.opt_hdcp--; }
-                        break;
+                    case 6: rec.opt_sets = step_wrap(rec.opt_sets, 2, r); break;
+                    case 7: rec.opt_hdcp = step_wrap(rec.opt_hdcp, 6, r); break;
                 }
                 rec_save_sram();
                 EXT->opt_dirty = 1;
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & (PAD_START | PAD_B | PAD_A)) {
-                mode = MODE_MENU;
-                setup_menu_screen();
-                sfx_trigger(SFX_MENU);
+                go_menu_sfx();
             }
             if (mode == MODE_OPTIONS) {
                 update_options_vbuf();
@@ -2343,19 +2432,15 @@ void main(void) {
                 rec_reset_all();
                 setup_scores_screen();
                 sfx_trigger(SFX_CLEAR);
-            } else if (pr1 & (PAD_START | PAD_A)) {
-                mode = MODE_MENU;
-                setup_menu_screen();
-                sfx_trigger(SFX_MENU);
+            } else if (pr1 & (PAD_START | PAD_A | PAD_B)) {
+                go_menu_sfx();
             }
         } else if (mode == MODE_CREDITS) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
             unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
             if ((pr1 & (PAD_START | PAD_A | PAD_B | PAD_SELECT)) ||
                 (pr2 & (PAD_START | PAD_A | PAD_B | PAD_SELECT))) {
-                mode = MODE_MENU;
-                setup_menu_screen();
-                sfx_trigger(SFX_MENU);
+                go_menu_sfx();
             }
         } else if (mode == MODE_SOLO || mode == MODE_VERSUS) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
@@ -2523,13 +2608,10 @@ void main(void) {
                 bgm_pause(0);
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & PAD_SELECT) {
-                mode = MODE_MENU;
-                setup_menu_screen();
-                sfx_trigger(SFX_MENU);
+                go_menu_sfx();
             } else {
                 draw_sprite_banner(104, 95,  "PAUSED",   1);
-                draw_sprite_banner(96,  111, "STA:PLAY", 0);
-                draw_sprite_banner(96,  127, "SEL:MENU", 3);
+                draw_menu_nav_hints(111);
             }
         } else if (mode == MODE_GAMEOVER) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
@@ -2544,9 +2626,7 @@ void main(void) {
                 }
                 start_game();
             } else if (pr1 & PAD_SELECT) {
-                mode = MODE_MENU;
-                setup_menu_screen();
-                sfx_trigger(SFX_MENU);
+                go_menu_sfx();
             } else {
                 char pps_s[8];
                 if (prev_mode == MODE_SOLO) {
@@ -2576,8 +2656,7 @@ void main(void) {
                 pps_s[6] = (char)('0' + (EXT->pps10 % 10));
                 pps_s[7] = 0;
                 draw_sprite_banner(100, 111, pps_s, 0);
-                draw_sprite_banner(96,  127, "STA:PLAY", 1);
-                draw_sprite_banner(96,  143, "SEL:MENU", 3);
+                draw_menu_nav_hints(127);
             }
         }
 

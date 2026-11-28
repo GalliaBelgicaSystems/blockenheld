@@ -8,7 +8,8 @@
  *   - Pulse 2 ($4004..$4007): Lead square-wave chiptune melody
  *   - Triangle ($4008..$400B): Punchy staccato bassline (1 octave below Pulse)
  *
- * BGM tracks (both ported from Kaartenheld Game Boy .uge tracks by Jonas Bryan):
+ * BGM tracks (ported from Kaartenheld Game Boy .uge tracks by Jonas Bryan):
+ *   - BGM_TITLE:              2-channel NES 2A03 port of "title short.uge" (one-shot on menu entry).
  *   - BGM_TYPE_A ("BATTLE"):  3-channel NES 2A03 port of "Battle BGM.uge".
  *   - BGM_TYPE_B ("OPENING"): 4-channel NES 2A03 port of "opening more.uge"
  *                             (Pulse 2 lead, Pulse 1 counter-melody, Triangle
@@ -56,6 +57,7 @@
 #define BGM_TYPE_A   0
 #define BGM_TYPE_B   1
 #define BGM_OFF      2
+#define BGM_TITLE    3
 
 /* Unified NTSC 2A03 chromatic note indices (F3..A5; Triangle sounds 1 oct lower) */
 #define N_REST 0
@@ -209,6 +211,14 @@ static const unsigned char bgm_open_ch2[32] = {
     N_HOLD, N_HOLD, N_Bb3,  N_Ds4,  N_HOLD, N_D4,   N_HOLD, N_C4
 };
 
+/*
+ * BGM_TITLE: "title short.uge" by Jonas Bryan (plays once on title/menu entry).
+ * CH1 (50% duty SQ1) + CH2 (25% duty SQ2), tempo 6 (5.5f/step),
+ * trigger mask 0xC5 (rows 0,2,6,7 of each 8-row bar) across bars 0..3 (<28), auto-stop.
+ */
+static const unsigned char bgm_ttl_ch1[4] = { N_Fs4, N_A4, N_B4, N_B3 };
+static const unsigned char bgm_ttl_ch2[4] = { N_Cs5, N_D5, N_E5, N_Ds5 };
+
 static unsigned char sfx_id = 0;
 static unsigned char sfx_tick = 0;
 
@@ -239,19 +249,27 @@ static void sfx_init(void) {
     bgm_drum_env = 0;
 }
 
+static void bgm_pause(unsigned char paused) {
+    if (paused) {
+        bgm_playing = 0;
+        APU_SQ2_VOL = 0x30;
+        APU_TRI_CTRL = 0x00;
+        if (bgm_harm_env != 0 && sfx_id == 0) {
+            APU_SQ1_VOL = 0x30;
+            bgm_harm_env = 0;
+        }
+        if (bgm_drum_env != 0 && sfx_id == 0) {
+            APU_NOISE_VOL = 0x30;
+            bgm_drum_env = 0;
+        }
+    } else if (bgm_track != BGM_OFF) {
+        bgm_playing = 1;
+    }
+}
+
 static void bgm_stop(void) {
-    bgm_playing = 0;
-    APU_SQ2_VOL = 0x30;
-    APU_TRI_CTRL = 0x00;
-    if (bgm_harm_env != 0 && sfx_id == 0) {
-        APU_SQ1_VOL = 0x30;
-    }
-    if (bgm_drum_env != 0 && sfx_id == 0) {
-        APU_NOISE_VOL = 0x30;
-    }
+    bgm_pause(1);
     bgm_lead_env = 0;
-    bgm_harm_env = 0;
-    bgm_drum_env = 0;
 }
 
 static void bgm_start(unsigned char track) {
@@ -270,27 +288,6 @@ static void bgm_start(unsigned char track) {
     bgm_fast = 0;
     APU_TRI_CTRL = 0x00;
 }
-
-static void bgm_pause(unsigned char paused) {
-    if (bgm_track == BGM_OFF) return;
-    if (paused) {
-        bgm_playing = 0;
-        APU_SQ2_VOL = 0x30;
-        APU_TRI_CTRL = 0x00;
-        if (bgm_harm_env != 0 && sfx_id == 0) {
-            APU_SQ1_VOL = 0x30;
-            bgm_harm_env = 0;
-        }
-        if (bgm_drum_env != 0 && sfx_id == 0) {
-            APU_NOISE_VOL = 0x30;
-            bgm_drum_env = 0;
-        }
-    } else {
-        bgm_playing = 1;
-    }
-}
-
-/* Higher id has priority over simple movement ticks. */
 static void sfx_trigger(unsigned char id) {
     if (sfx_id != 0 && id < sfx_id && id <= SFX_ROTATE) return;
     sfx_id = id;
@@ -306,6 +303,26 @@ static void sfx_play_tone(unsigned char duty_vol, unsigned int period) {
     APU_SQ1_HI = (unsigned char)(((period >> 8) & 0x07) | 0x08);
 }
 
+static void apu_tri_note(unsigned char note) {
+    APU_TRI_CTRL = 0xFF;
+    APU_TRI_LO = note_per_lo[note];
+    APU_TRI_HI = (unsigned char)(note_per_hi[note] | 0x08);
+}
+
+static void apu_sq2_note(unsigned char vol, unsigned char note) {
+    APU_SQ2_VOL = vol;
+    APU_SQ2_SWEEP = 0x08;
+    APU_SQ2_LO = note_per_lo[note];
+    APU_SQ2_HI = (unsigned char)(note_per_hi[note] | 0x08);
+}
+
+static void apu_sq1_note(unsigned char vol, unsigned char note) {
+    APU_SQ1_VOL = vol;
+    APU_SQ1_SWEEP = 0x08;
+    APU_SQ1_LO = note_per_lo[note];
+    APU_SQ1_HI = (unsigned char)(note_per_hi[note] | 0x08);
+}
+
 static void bgm_update(void) {
     unsigned char lead, bass, harm, idx;
 
@@ -316,17 +333,12 @@ static void bgm_update(void) {
         if (bgm_tick == 0) {
             idx = (unsigned char)((bgm_btl_ord1[bgm_order] << 4) | (bgm_step >> 1));
             bass = bgm_btl_ch1[idx];
-            APU_TRI_CTRL = 0xFF;
-            APU_TRI_LO = note_per_lo[bass];
-            APU_TRI_HI = (unsigned char)(note_per_hi[bass] | 0x08);
+            apu_tri_note(bass);
 
             idx = (unsigned char)((bgm_btl_ord2[bgm_order] << 5) | bgm_step);
             lead = bgm_btl_ch2[idx];
             if (lead != N_HOLD) {
-                APU_SQ2_VOL = 0x77; /* 25% duty, vol 7 */
-                APU_SQ2_SWEEP = 0x08;
-                APU_SQ2_LO = note_per_lo[lead];
-                APU_SQ2_HI = (unsigned char)(note_per_hi[lead] | 0x08);
+                apu_sq2_note(0x77, lead); /* 25% duty, vol 7 */
                 bgm_lead_env = 30;
             }
 
@@ -334,10 +346,7 @@ static void bgm_update(void) {
                 idx = (unsigned char)((bgm_btl_ord3[bgm_order] << 4) | (bgm_step >> 1));
                 harm = bgm_btl_ch3[idx];
                 if (harm != N_HOLD) {
-                    APU_SQ1_VOL = 0xB5; /* 50% duty, vol 5 */
-                    APU_SQ1_SWEEP = 0x08;
-                    APU_SQ1_LO = note_per_lo[harm];
-                    APU_SQ1_HI = (unsigned char)(note_per_hi[harm] | 0x08);
+                    apu_sq1_note(0xB5, harm); /* 50% duty, vol 5 */
                     bgm_harm_env = 34;
                 }
             }
@@ -378,26 +387,38 @@ static void bgm_update(void) {
         return;
     }
 
-    /* BGM TYPE-B ("OPENING"): opening more.uge (7.5 frames/step = 8 ticks @ 64 Hz) */
-    if (bgm_tick == 0) {
+    if (bgm_track == BGM_TITLE) {
+        if (bgm_tick == 0) {
+            idx = (unsigned char)(bgm_step & 7);
+            if (bgm_step < 28 && (idx == 0 || idx == 2 || idx >= 6)) {
+                idx = (unsigned char)(bgm_step >> 3);
+                apu_sq2_note(0x79, bgm_ttl_ch2[idx]);
+                bgm_lead_env = 15;
+                if (sfx_id == 0) {
+                    apu_sq1_note(0xB8, bgm_ttl_ch1[idx]);
+                    bgm_harm_env = 15;
+                }
+            }
+            bgm_step++;
+            if (bgm_step >= 36) {
+                bgm_stop();
+                return;
+            }
+        }
+    } else if (bgm_tick == 0) {
+        /* BGM TYPE-B ("OPENING"): opening more.uge (7.5 frames/step = 8 ticks @ 64 Hz) */
         if ((bgm_step & 1) == 0) {
             idx = (unsigned char)(bgm_step >> 1);
             lead = bgm_open_ch1[idx & 15];
             if (lead != N_HOLD) {
-                APU_SQ2_VOL = 0x77; /* 25% duty, vol 7 (GB ins 5) */
-                APU_SQ2_SWEEP = 0x08;
-                APU_SQ2_LO = note_per_lo[lead];
-                APU_SQ2_HI = (unsigned char)(note_per_hi[lead] | 0x08);
+                apu_sq2_note(0x77, lead); /* 25% duty, vol 7 (GB ins 5) */
                 bgm_lead_env = 15;
             }
 
             if (sfx_id == 0) {
                 harm = bgm_open_ch2[idx];
                 if (harm != N_HOLD) {
-                    APU_SQ1_VOL = 0xB6; /* 50% duty, vol 6 (GB ins 6 / ins 12) */
-                    APU_SQ1_SWEEP = 0x08;
-                    APU_SQ1_LO = note_per_lo[harm];
-                    APU_SQ1_HI = (unsigned char)(note_per_hi[harm] | 0x08);
+                    apu_sq1_note(0xB6, harm); /* 50% duty, vol 6 (GB ins 6 / ins 12) */
                     bgm_harm_env = (idx >= 27) ? 26 : 15;
                 }
             }
@@ -406,17 +427,11 @@ static void bgm_update(void) {
             if (bgm_step == 0) {
                 APU_TRI_CTRL = 0x00;
             } else if (bgm_step == 54) {
-                APU_TRI_CTRL = 0xFF;
-                APU_TRI_LO = note_per_lo[N_Bb3];
-                APU_TRI_HI = (unsigned char)(note_per_hi[N_Bb3] | 0x08);
+                apu_tri_note(N_Bb3);
             } else if (bgm_step == 58) {
-                APU_TRI_CTRL = 0xFF;
-                APU_TRI_LO = note_per_lo[N_F3];
-                APU_TRI_HI = (unsigned char)(note_per_hi[N_F3] | 0x08);
+                apu_tri_note(N_F3);
             } else if (bgm_step == 62) {
-                APU_TRI_CTRL = 0xFF;
-                APU_TRI_LO = note_per_lo[N_C4];
-                APU_TRI_HI = (unsigned char)(note_per_hi[N_C4] | 0x08);
+                apu_tri_note(N_C4);
             }
         }
 
@@ -459,7 +474,9 @@ static void bgm_update(void) {
 
     bgm_tick++;
     {
-        unsigned char lim = (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));
+        unsigned char lim = (bgm_track == BGM_TITLE)
+            ? (unsigned char)((bgm_step & 1) ? 6 : 5)
+            : (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));
         if (bgm_tick >= lim) bgm_tick = 0;
     }
 }

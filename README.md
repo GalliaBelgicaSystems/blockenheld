@@ -1,6 +1,6 @@
 # Blockenheld — A Kaartenheld Tale (NES)
 
-**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a 60 FPS port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware with **11 game modes**, **Kaartenheld Dungeon Gauntlet**, **4 Biome Themes**, **Zone mode**, **VS CPU Bot**, **Two-Player Local Versus**, and **Kaartenheld chiptune music**.
+**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a 60 FPS port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware with **11 game modes** (8 Solo modes, **Kaartenheld Dungeon Gauntlet**, **VS CPU Bot**, and **2P Local Versus**), **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
 
 * **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P Local Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across 1P, 4-Wide, Dungeon Gauntlet, VS CPU Bot, and 2P Versus.
 * **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total, battery-backed SRAM at `$6000`) for universal compatibility.
@@ -8,9 +8,9 @@
 
 ## Screenshots
 
-| Main Menu | Options & Themes | 1P Solo (Parchment) | 1P Solo (Dungeon Dark) |
-|---|---|---|---|
-| ![Main Menu](screenshots/menu.png) | ![Options](screenshots/options.png) | ![Solo Mode](screenshots/solo.png) | ![Dungeon Theme](screenshots/dungeon.png) |
+| Main Menu | Options & Themes | Instructions | 1P Solo (Parchment) | 1P Solo (Dungeon Dark) |
+|---|---|---|---|---|
+| ![Main Menu](screenshots/menu.png) | ![Options](screenshots/options.png) | ![Instructions](screenshots/instructions.png) | ![Solo Mode](screenshots/solo.png) | ![Dungeon Theme](screenshots/dungeon.png) |
 
 | Dungeon Gauntlet | 2P Local Versus | High Scores | Credits |
 |---|---|---|---|
@@ -26,7 +26,8 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
 * **Gallia Belgica Systems / Kaartenheld Universe:**
   * **Art & Visual Direction by Florent Bérault:** warm parchment/wood/crimson/forest palette (`palette.txt`), pointing-hand menu cursor (`assets/menu_cursor.png`), carved wood-and-gold well borders, 4 Kaartenheld biome themes (*Parchment*, *Forest*, *Castle*, *Dungeon*), and element-inspired tetromino palette ramps adapted from *Kaartenheld*, paired with the Intrepid 8×8 pixel font (`assets/intrepid.png`) and the Gallia Belgica Systems boot splash (`assets/gallia_belgica_systems.png`).
   * **Programming by Bruno Rodrigues.**
-* **Audio (`src/sfx.h`):** Lightweight NES 2A03 APU driver with SFX, dynamic Danger/Panic tempo speed-up, and selectable BGM ported from *Kaartenheld* Game Boy `.uge` tracks by **Jonas Bryan**:
+* **Audio (`src/sfx.h`):** Lightweight NES 2A03 APU driver with SFX, dynamic Danger/Panic tempo speed-up, a one-shot title fanfare, and selectable BGM ported from *Kaartenheld* Game Boy `.uge` tracks by **Jonas Bryan**:
+  * **TITLE FANFARE:** NES 2A03 port of *title short.uge* played once upon entering the Main Menu after the boot splash screen.
   * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
   * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
   * **OFF:** Music disabled (SFX remain active).
@@ -66,21 +67,44 @@ See [PORTING.md](PORTING.md) for full technical porting details.
 | Instant **Quick-Restart** | SELECT + START |
 | Pause / Start / Confirm | START |
 
-In **Pause** or **Game Over** (which also displays your run's **Pieces Per Second `PPS:X.X`**), press **START** to resume/rematch or **SELECT** to return to the title menu.
+In **Pause** or **Game Over** (which also displays your run's **Pieces Per Second `PPS:X.X`**), press **START** to resume/rematch (or advance to the next foe in Gauntlet) or **SELECT** to return to the title menu.
 
-## Game Modes (11 Modes)
+## Game Modes (All 11 Modes)
 
-* **1P Marathon:** Endless marathon starting at selectable Level 1–15 (scaling up to Apotris Level 19 / 20G), 3-piece NEXT queue, HOLD slot, Zone meter, combo counter, and callouts (`DOUBLE`, `TRIPLE`, `QUAD!`, `T-SPIN`, `T-MINI`, `SPIN!`, `B2B!!`, `P.CLR!`, `ZONE!!`, `OCTO!!`).
-* **1P 40L Sprint:** Clear 40 lines as fast as possible with live `LEFT` counter and `MM:SS` timer.
-* **1P 2M Ultra:** 2-minute score attack (`02:00` countdown).
-* **1P Dig Mode:** Clear through 10 pre-filled messy garbage rows down to the floor.
-* **1P Endless Cheese Dig:** Endless Swiss-cheese garbage survival — new messy garbage rows rise from below whenever fewer than 4 garbage rows remain.
-* **1P Master 20G:** Instant 20G gravity from piece 1 with lock delay shrinking from 30 frames down to 15 frames as levels rise (TGM-inspired).
-* **1P Invisible Phantom:** Locked blocks vanish into the obsidian well grid and briefly reveal during line-clear flashes.
-* **1P 4-Wide Combo Trainer:** Permanent 3-wide side walls on columns 0–2 and 7–9 with a 3-cell bottom residual for practicing endless center 4-wide REN combos.
-* **Kaartenheld Dungeon Gauntlet:** 4-stage Boss Rush against escalating dungeon foes (**SLM** Slime → **GOB** Goblin → **MIM** Mimic → **BOS** Dungeon Boss) with rising AI skill, garbage cadence, and tracked full dungeon clears.
-* **1P VS CPU Bot:** Side-by-side versus battle against an incremental 6502 Apotris-style heuristic CPU Bot (**EASY**, **MED**, or **HARD**) with full garbage queue, red garbage meters, garbage cancelling, and optional **FT1 / FT3 / FT5** match sets.
-* **2P Local Versus:** Simultaneous side-by-side 10×20 boards for two NES controllers with configurable **FT1 / FT3 / FT5** sets and **P1 Handicap (`0R–6R`)** (also supports online play via RetroArch / Mesen Netplay).
+Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatically switches between `LEVEL` (01–15), `BOT` (`EASY`/`MED`/`HARD`), or `STAGE` (`STG1`–`BOSS`) depending on the selected mode.
+
+| # | Menu Label | Players | Goal / Rules | SRAM Record |
+|---|---|---|---|---|
+| 1 | `MARATHON` | 1P | Endless stacking; levels 1–19 (up to 20G), Zone enabled | Best Score & Lines |
+| 2 | `40L SPRINT` | 1P | Clear 40 lines as fast as possible (`MM:SS`) | Best Time |
+| 3 | `2M ULTRA` | 1P | 2-minute score attack (`02:00` countdown) | Best Score |
+| 4 | `DIG MODE` | 1P | Clear 10 messy garbage rows (`MM:SS`) | Best Time |
+| 5 | `CHEESE DIG` | 1P | Endless messy garbage survival (`< 4` rows spawns more) | Best Lines |
+| 6 | `MASTER 20G` | 1P | Instant 20G gravity; lock delay shrinks `30f → 15f` | Shared Marathon Best |
+| 7 | `INVISIBLE` | 1P | Locked blocks turn invisible until line-clear flash | Shared Marathon Best |
+| 8 | `4-WIDE REN` | 1P | Center 4-wide well with permanent side walls + 3-cell residual | — |
+| 9 | `GAUNTLET` | 1P vs CPU | 4-stage Kaartenheld Boss Rush (`SLM → GOB → MIM → BOS`) | Dungeon Clears |
+| 10 | `VS CPU BOT` | 1P vs CPU | Versus battle vs heuristic CPU (`EASY` / `MED` / `HARD`) | CPU Wins / Games |
+| 11 | `2P VERSUS` | 2P Local | Two-controller versus (or RetroArch / Mesen Netplay) | — |
+
+### Mode Details
+
+* **1. `MARATHON`:** Endless Apotris-tuned marathon starting at selectable Level 1–15 (scaling up to Level 19 / 20G), 3-piece `NEXT` queue, `HOLD` slot, Zone meter, combo counter, and callouts (`DOUBLE`, `TRIPLE`, `QUAD!`, `T-SPIN`, `T-MINI`, `SPIN!`, `B2B!!`, `P.CLR!`, `ZONE!!`, `OCTO!!`).
+* **2. `40L SPRINT`:** Speedrun to 40 cleared lines with live `LEFT` counter and `MM:SS` stopwatch.
+* **3. `2M ULTRA`:** High-score Sprint over a strict 2-minute (`02:00`) countdown timer.
+* **4. `DIG MODE`:** Race to excavate through 10 pre-filled messy garbage rows down to the floor (`GARB` counter + `MM:SS`).
+* **5. `CHEESE DIG` (`ENDLESS CHEESE DIG`):** Endless Swiss-cheese garbage survival — whenever fewer than 4 garbage rows remain, new staggered single-hole messy garbage rises from below. Tracks best lines cleared.
+* **6. `MASTER 20G` (`MASTER 20G MODE`):** Instant 20G gravity from piece 1 (pieces drop immediately onto the stack/floor on spawn) with lock delay tightening from 30 frames down to 15 frames as levels increase.
+* **7. `INVISIBLE` (`INVISIBLE PHANTOM`):** Locked pieces fade into the obsidian background grid immediately upon locking, briefly revealing during line-clear flashes.
+* **8. `4-WIDE REN` (`4-WIDE COMBO TRAIN`):** Permanent 3-wide garbage walls on columns `0–2` and `7–9` with a 3-cell bottom residual row for practicing long center 4-wide combo chains (garbage-only bottom rows never trigger endless refill so only the center 4 columns are in play).
+* **9. `GAUNTLET` (Kaartenheld Dungeon Gauntlet):** 4-stage Boss Rush against escalating *Kaartenheld* dungeon foes with selectable starting stage:
+  * **STG1 — `SLM` (Slime):** `EASY` AI, slower move cadence, clean garbage.
+  * **STG2 — `GOB` (Goblin):** `MED` AI, faster cadence, clean garbage.
+  * **STG3 — `MIM` (Mimic):** `MED` AI, fast cadence, messy cheese garbage.
+  * **BOSS — `BOS` (Dungeon Boss):** `HARD` AI, rapid placement, messy cheese garbage.
+  Beat a stage and press **START** on `NEXT FOE` to advance; clearing Stage 4 (`DUNGEON!`) increments your persistent `GAUNT` clear counter.
+* **10. `VS CPU BOT`:** Side-by-side versus battle against an incremental 6502 heuristic CPU Bot (**EASY**, **MED**, or **HARD**) with full garbage queue, red garbage meters, garbage cancelling, and optional **FT1 / FT3 / FT5** match sets.
+* **11. `2P VERSUS`:** Simultaneous side-by-side 10×20 boards for two NES controllers with configurable **FT1 / FT3 / FT5** match sets and **P1 Handicap (`0R–6R` starting garbage)** (also supports online play via RetroArch / Mesen Netplay).
 
 ## Options, Modern Mechanics & Juice
 
@@ -92,6 +116,7 @@ In **Pause** or **Game Over** (which also displays your run's **Pieces Per Secon
   * **ZONE (`ON/OFF`):** Toggle the *Tetris Effect*-style **Zone** meter in Solo modes (clear lines to fill the meter; press `SELECT+DOWN` at ≥ 50% to freeze gravity and stack cleared lines at the bottom for huge `ZONE!!` / `OCTO!!` explosions).
   * **VS SETS (`FT1` / `FT3` / `FT5`) & VS HDCP (`0R–6R`):** Match set length and starting garbage handicap for P1 in 2P Versus.
 * **Game Feel:** Hardware PPU Y-scroll **screen shake** on Quads/T-Spins/All-Spins/Zone bursts/incoming garbage, **Danger / Panic** crimson border pulse + faster BGM tempo when stacked near the top, **IRS & IHS** (Initial Rotation / Hold Systems), **Quick-Restart (`SELECT+START`)**, and **end-of-run `PPS`**.
+* **In-Game Manual (`INSTRUCTIONS`):** 6-section browsable reference built directly into the ROM (`L/R/A` to flip pages, `START/B` to return) covering Controls, Solo Modes 1–4, Solo Modes 5–8, VS & Dungeon Gauntlet (9–11), Zone & Mechanics, and Options & SRAM Scores.
 * **High Scores Screen (`HIGH SCORES`):** Tracks Marathon Score & Lines, 40L Sprint Best Time, 2M Ultra Best Score, Dig Mode Best Time, VS CPU Wins/Games, Gauntlet Clears, and Endless Cheese Best Lines in battery SRAM (`$6000`) with `NEWBEST!` alerts and `SELECT+B` reset.
 
 ## License
