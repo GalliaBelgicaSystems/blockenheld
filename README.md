@@ -22,16 +22,18 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
 
 * **Reused from Apotris (`../apotris`):**
   * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, Versus garbage queue/cancelling rules, and heuristic CPU Bot evaluation (`source/tetromino.cpp`, `source/blockEngine.cpp`, `source/bot.cpp`, `include/blockEngine.hpp`).
-  * Glossy/classic 8×8 block textures (`sprites/01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`), ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
+  * Ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
 * **Gallia Belgica Systems / Kaartenheld Universe:**
-  * **Art & Visual Direction by Florent Bérault:** warm parchment/wood/crimson/forest palette (`palette.txt`), pointing-hand menu cursor (`assets/menu_cursor.png`), carved wood-and-gold well borders, 4 Kaartenheld biome themes (*Parchment*, *Forest*, *Castle*, *Dungeon*), and element-inspired tetromino palette ramps adapted from *Kaartenheld*, paired with the Intrepid 8×8 pixel font (`assets/intrepid.png`) and the Gallia Belgica Systems boot splash (`assets/gallia_belgica_systems.png`).
+  * **Art & Visual Direction by Florent Bérault:** warm parchment/wood/crimson/forest palette (`palette.txt`), pointing-hand menu cursor (`assets/menu_cursor.png`), carved wood-and-gold well borders, 4 Kaartenheld biome themes (*Parchment*, *Forest*, *Castle*, *Dungeon*), and flat 8×8 graphic card-style tetromino tiles in *Kaartenheld* Red, Blue, Green, Gold, and Purple palettes, paired with the Intrepid 8×8 pixel font (`assets/intrepid.png`) and the Gallia Belgica Systems boot splash (`assets/gallia_belgica_systems.png`).
   * **Programming by Bruno Rodrigues.**
-* **Audio (`src/sfx.h`):** Lightweight NES 2A03 APU driver with SFX, dynamic Danger/Panic tempo speed-up, one-shot title & victory fanfares, and selectable BGM ported from *Kaartenheld* Game Boy `.uge` tracks by **Jonas Bryan**:
+* **Audio (`src/sfx.h`):** Lightweight NES 2A03 APU driver with dynamic Danger/Panic tempo speed-up, *Kaartenheld* SFX, and music ported from *Kaartenheld* Game Boy `.uge` tracks by **Jonas Bryan**:
   * **TITLE FANFARE:** NES 2A03 port of *title short.uge* played once upon entering the Main Menu after the boot splash screen.
   * **VICTORY FANFARE:** 3-channel NES 2A03 port of *victory.uge* played once upon winning a Versus/Gauntlet round or clearing Sprint/Dig/Ultra.
+  * **GAME OVER THEME:** 2-channel NES 2A03 port of *game over.uge* played on loss.
   * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
   * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
   * **OFF:** Music disabled (SFX remain active).
+  * **Kaartenheld SFX:** *sfx hit.uge* on P1/2P line clears, *sfx hurt.uge* on incoming/rising garbage, and *sfx accept.uge* on menu confirm/accept.
   *(Third-party Apotris `.mod`/`.it`/`.vgm`/`.wav` audio is not reused.)*
 * **Third-party library:** Vendored **NESLIB** (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` from Shiru / clbr fork, <https://github.com/clbr/neslib>) under the **zlib license**.
 

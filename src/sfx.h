@@ -11,11 +11,17 @@
  * BGM tracks (ported from Kaartenheld Game Boy .uge tracks by Jonas Bryan):
  *   - BGM_TITLE:              2-channel NES 2A03 port of "title short.uge" (one-shot on menu entry).
  *   - BGM_VICTORY:            3-channel NES 2A03 port of "victory.uge" (one-shot on win).
+ *   - BGM_GAMEOVER:           2-channel NES 2A03 port of "game over.uge" (on loss).
  *   - BGM_TYPE_A ("BATTLE"):  3-channel NES 2A03 port of "Battle BGM.uge".
  *   - BGM_TYPE_B ("OPENING"): 4-channel NES 2A03 port of "opening more.uge"
  *                             (Pulse 2 lead, Pulse 1 counter-melody, Triangle
  *                             bass swell, Noise hi-hat rhythm).
  *   - BGM_OFF:                Music off (SFX remain active).
+ *
+ * SFX ported from Kaartenheld assets/sfx/ (transcribed Noise trajectories):
+ *   - SFX_CLEAR   ("sfx hit.uge"):    P1 / 2P line clears
+ *   - SFX_GARBAGE ("sfx hurt.uge"):   P1 / 2P incoming/rising garbage
+ *   - SFX_ACCEPT  ("sfx accept.uge"): Menu accept / confirm
  */
 #ifndef SFX_H
 #define SFX_H
@@ -49,7 +55,7 @@
 #define SFX_QUAD     7
 #define SFX_GARBAGE  8
 #define SFX_MENU     9
-#define SFX_GAMEOVER 10
+#define SFX_ACCEPT   10
 #define SFX_BOOT     11
 #define SFX_COUNT    12
 #define SFX_GO       13
@@ -59,6 +65,7 @@
 #define BGM_OFF      2
 #define BGM_TITLE    3
 #define BGM_VICTORY  4
+#define BGM_GAMEOVER 5
 
 /* Unified NTSC 2A03 chromatic note indices (F3..A5; Triangle sounds 1 oct lower) */
 #define N_REST 0
@@ -205,6 +212,20 @@ static const unsigned char bgm_vic_ch1[16] = {
 static const unsigned char bgm_vic_ch2[3] = { N_F4, N_Gs4, N_F5 };
 static const unsigned char bgm_vic_ch3[3] = { N_Gs4, N_F4, N_Bb4 };
 
+/*
+ * BGM_GAMEOVER: "game over.uge" by Jonas Bryan (plays on loss).
+ * Tempo 6 x 4 rows = 22.5f/step, 2 orders x 16 steps (32 steps looping):
+ *   - CH3 (Triangle, both orders): somber descending bass (P2)
+ *   - CH1 (Pulse 2, order 1): haunting melody at steps 16,24,26,28,30 (P4).
+ */
+static const unsigned char bgm_go_ch3[16] = {
+    N_Bb3,  N_HOLD, N_HOLD, N_F4,   N_E4,   N_HOLD, N_C4,   N_HOLD,
+    N_Ds4,  N_HOLD, N_HOLD, N_HOLD, N_Cs4,  N_HOLD, N_C4,   N_HOLD
+};
+static const unsigned char bgm_go_ch1[8] = {
+    N_D5, N_HOLD, N_HOLD, N_HOLD, N_G4, N_Bb4, N_F4, N_C5
+};
+
 static unsigned char sfx_id = 0;
 static unsigned char sfx_tick = 0;
 
@@ -277,17 +298,14 @@ static void bgm_start(unsigned char track) {
 }
 static void sfx_trigger(unsigned char id) {
     if (sfx_id != 0 && id < sfx_id && id <= SFX_ROTATE) return;
+    if (sfx_id != 0) {
+        APU_SQ1_VOL = 0x30;
+        APU_NOISE_VOL = 0x30;
+    }
     sfx_id = id;
     sfx_tick = 0;
     bgm_harm_env = 0; /* Duck BGM CH3 harmony on Pulse 1 */
     bgm_drum_env = 0; /* Duck BGM CH4 drum on Noise */
-}
-
-static void sfx_play_tone(unsigned char duty_vol, unsigned int period) {
-    APU_SQ1_VOL = duty_vol;
-    APU_SQ1_SWEEP = 0x08;
-    APU_SQ1_LO = (unsigned char)(period & 0xFF);
-    APU_SQ1_HI = (unsigned char)(((period >> 8) & 0x07) | 0x08);
 }
 
 static void apu_tri_note(unsigned char note) {
@@ -361,33 +379,7 @@ static void bgm_update(void) {
             /* Crisp staccato bass cutoff matching GB NR11 length=48 */
             APU_TRI_CTRL = 0x00;
         }
-
-        if (bgm_lead_env != 0) {
-            bgm_lead_env--;
-            if (bgm_lead_env == 12) APU_SQ2_VOL = 0x75;
-            else if (bgm_lead_env == 6) APU_SQ2_VOL = 0x73;
-            else if (bgm_lead_env == 0) APU_SQ2_VOL = 0x30;
-        }
-        if (bgm_harm_env != 0) {
-            if (sfx_id != 0) {
-                bgm_harm_env = 0;
-            } else {
-                bgm_harm_env--;
-                if (bgm_harm_env == 14) APU_SQ1_VOL = 0xB3;
-                else if (bgm_harm_env == 6) APU_SQ1_VOL = 0xB2;
-                else if (bgm_harm_env == 0) APU_SQ1_VOL = 0x30;
-            }
-        }
-
-        bgm_tick++;
-        {
-            unsigned char lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
-            if (bgm_tick >= lim) bgm_tick = 0;
-        }
-        return;
-    }
-
-    if (bgm_track == BGM_TITLE) {
+    } else if (bgm_track == BGM_TITLE) {
         if (bgm_tick == 0) {
             idx = (unsigned char)(bgm_step & 7);
             if (bgm_step < 28 && (idx == 0 || idx == 2 || idx >= 6)) {
@@ -430,6 +422,19 @@ static void bgm_update(void) {
                 return;
             }
             bgm_step++;
+        }
+    } else if (bgm_track == BGM_GAMEOVER) {
+        if (bgm_tick == 0) {
+            bass = bgm_go_ch3[bgm_step & 15];
+            if (bass != N_HOLD) apu_tri_note(bass);
+            if (bgm_step >= 16 && (bgm_step & 1) == 0) {
+                lead = bgm_go_ch1[(bgm_step - 16) >> 1];
+                if (lead != N_HOLD) {
+                    apu_sq2_note(0x78, lead);
+                    bgm_lead_env = 22;
+                }
+            }
+            bgm_step = (unsigned char)((bgm_step + 1) & 31);
         }
     } else if (bgm_tick == 0) {
         /* BGM TYPE-B ("OPENING"): opening more.uge (7.5 frames/step = 8 ticks @ 64 Hz) */
@@ -500,101 +505,95 @@ static void bgm_update(void) {
 
     bgm_tick++;
     {
-        unsigned char lim = (bgm_track == BGM_TITLE)
-            ? (unsigned char)((bgm_step & 1) ? 6 : 5)
-            : (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));
+        unsigned char lim;
+        if (bgm_track == BGM_TYPE_A) lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
+        else if (bgm_track == BGM_TITLE) lim = (unsigned char)((bgm_step & 1) ? 6 : 5);
+        else if (bgm_track == BGM_GAMEOVER) lim = (unsigned char)((bgm_step & 1) ? 23 : 22);
+        else lim = (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));
         if (bgm_tick >= lim) bgm_tick = 0;
     }
 }
 
-/* Table-driven Pulse 1 SFX sequences: {tick, duty_vol (0=end), per_lo, per_hi} */
-static const unsigned char sfx_tone_seq[] = {
+/* Unified SFX table: {tick, vol (0=end), lo, hi (0xFF=Noise; end: lo=1 mutes Noise)}
+ * Includes Kaartenheld assets/sfx/{sfx hit, sfx hurt, sfx accept}.uge */
+static const unsigned char sfx_seq[] = {
     /* 0: SFX_MOVE */
     0, 0x74, 0xD0, 0x00,  2, 0, 0, 0,
     /* 8: SFX_ROTATE */
     0, 0xB6, 0xB0, 0x00,  2, 0xB4, 0x80, 0x00,  4, 0, 0, 0,
-    /* 20: SFX_HOLD */
+    /* 20: SFX_LOCK (Noise) */
+    0, 0x35, 0x0B, 0xFF,  3, 0, 1, 0,
+    /* 28: SFX_HOLD */
     0, 0xB6, 0x20, 0x01,  3, 0xB5, 0xC0, 0x00,  6, 0, 0, 0,
-    /* 32: SFX_CLEAR */
-    0, 0xB8, 0x10, 0x01,  4, 0xB8, 0xD8, 0x00,  8, 0xB6, 0xA0, 0x00,  13, 0, 0, 0,
-    /* 48: SFX_QUAD */
+    /* 40: SFX_CLEAR (Kaartenheld sfx hit.uge, Noise) */
+    0, 0x3B, 0x07, 0xFF,  1, 0x39, 0x0E, 0xFF,  2, 0x38, 0x0C, 0xFF,
+    3, 0x36, 0x0F, 0xFF,  4, 0x34, 0x0F, 0xFF,  7, 0x32, 0x0F, 0xFF, 11, 0, 1, 0,
+    /* 68: SFX_QUAD (Zone burst fanfare) */
     0, 0xB9, 0x10, 0x01,  4, 0xB9, 0xD8, 0x00,  8, 0xB9, 0xA0, 0x00,
     12, 0xB8, 0x88, 0x00, 18, 0xB4, 0x88, 0x00, 22, 0, 0, 0,
-    /* 72: SFX_MENU */
+    /* 92: SFX_GARBAGE (Kaartenheld sfx hurt.uge, Noise) */
+    0, 0x39, 0x04, 0xFF,  2, 0x35, 0x04, 0xFF,  3, 0x39, 0x85, 0xFF,
+    6, 0x35, 0x85, 0xFF,  9, 0x32, 0x85, 0xFF, 12, 0, 1, 0,
+    /* 116: SFX_MENU (cursor tick) */
     0, 0xB6, 0xA0, 0x00,  3, 0, 0, 0,
-    /* 80: SFX_GAMEOVER */
-    0, 0xB8, 0x60, 0x01,  8, 0xB7, 0xC0, 0x01, 16, 0xB6, 0x40, 0x02,  26, 0, 0, 0,
-    /* 96: SFX_BOOT */
-    0, 0xB7, 0x00, 0x01,  6, 0xB8, 0x80, 0x00, 14, 0xB4, 0x80, 0x00,  20, 0, 0, 0,
-    /* 112: SFX_COUNT */
+    /* 124: SFX_ACCEPT (Kaartenheld sfx accept.uge, Noise) */
+    0, 0x39, 0x84, 0xFF,  3, 0x35, 0x84, 0xFF,  6, 0x39, 0x83, 0xFF,  9, 0, 1, 0,
+    /* 140: SFX_BOOT */
+    0, 0xB7, 0x00, 0x01,  6, 0xB8, 0x80, 0x00, 14, 0xB4, 0x80, 0x00, 20, 0, 0, 0,
+    /* 156: SFX_COUNT */
     0, 0xB7, 0x52, 0x01,  5, 0, 0, 0,
-    /* 120: SFX_GO */
+    /* 164: SFX_GO */
     0, 0xB9, 0xA9, 0x00,  5, 0xB8, 0x7E, 0x00, 12, 0, 0, 0
 };
-static const unsigned char sfx_tone_off[14] = {
-    0xFF, 0, 8, 0xFF, 0xFF, 20, 32, 48, 0xFF, 72, 80, 96, 112, 120
+static const unsigned char sfx_off[14] = {
+    0xFF, 0, 8, 20, 0xFF, 28, 40, 68, 92, 116, 124, 140, 156, 164
 };
 
 static void sfx_update(void) {
-    unsigned char p, t, v;
+    unsigned char p, t, v, hi;
 
     bgm_update();
 
     if (sfx_id == 0) return;
 
-    if (sfx_id <= SFX_GO && sfx_tone_off[sfx_id] != 0xFF) {
-        p = sfx_tone_off[sfx_id];
+    if (sfx_id <= SFX_GO && sfx_off[sfx_id] != 0xFF) {
+        p = sfx_off[sfx_id];
         for (;;) {
-            t = sfx_tone_seq[p];
-            v = sfx_tone_seq[p + 1];
+            t = sfx_seq[p];
+            v = sfx_seq[p + 1];
             if (v == 0) {
                 if (sfx_tick >= t) {
-                    APU_SQ1_VOL = 0x30;
+                    if (sfx_seq[p + 2]) APU_NOISE_VOL = 0x30;
+                    else APU_SQ1_VOL = 0x30;
                     sfx_id = 0;
                 }
                 break;
             }
             if (sfx_tick == t) {
-                APU_SQ1_VOL = v;
-                APU_SQ1_SWEEP = 0x08;
-                APU_SQ1_LO = sfx_tone_seq[p + 2];
-                APU_SQ1_HI = (unsigned char)(sfx_tone_seq[p + 3] | 0x08);
+                hi = sfx_seq[p + 3];
+                if (hi == 0xFF) {
+                    APU_NOISE_VOL = v;
+                    APU_NOISE_LO = sfx_seq[p + 2];
+                    APU_NOISE_HI = 0x08;
+                } else {
+                    APU_SQ1_VOL = v;
+                    APU_SQ1_SWEEP = 0x08;
+                    APU_SQ1_LO = sfx_seq[p + 2];
+                    APU_SQ1_HI = (unsigned char)(hi | 0x08);
+                }
                 break;
             }
             p += 4;
         }
-    } else if (sfx_id == SFX_LOCK) {
-        if (sfx_tick == 0) {
-            APU_NOISE_VOL = 0x35;
-            APU_NOISE_LO = 0x0B;
-            APU_NOISE_HI = 0x08;
-        } else if (sfx_tick >= 3) {
-            APU_NOISE_VOL = 0x30;
-            sfx_id = 0;
-        }
     } else if (sfx_id == SFX_HARDDROP) {
         if (sfx_tick == 0) {
-            sfx_play_tone(0x77, 0x0220);
-            APU_NOISE_VOL = 0x38;
-            APU_NOISE_LO = 0x0C;
-            APU_NOISE_HI = 0x08;
+            APU_SQ1_VOL = 0x77; APU_SQ1_SWEEP = 0x08; APU_SQ1_LO = 0x20; APU_SQ1_HI = 0x0A;
+            APU_NOISE_VOL = 0x38; APU_NOISE_LO = 0x0C; APU_NOISE_HI = 0x08;
         } else if (sfx_tick == 2) {
-            sfx_play_tone(0x74, 0x0320);
+            APU_SQ1_VOL = 0x74; APU_SQ1_LO = 0x20; APU_SQ1_HI = 0x0B;
             APU_NOISE_VOL = 0x34;
         } else if (sfx_tick >= 5) {
             APU_SQ1_VOL = 0x30;
-            APU_NOISE_VOL = 0x30;
-            sfx_id = 0;
-        }
-    } else if (sfx_id == SFX_GARBAGE) {
-        if (sfx_tick == 0) {
-            APU_NOISE_VOL = 0x39;
-            APU_NOISE_LO = 0x0E;
-            APU_NOISE_HI = 0x10;
-        } else if (sfx_tick == 5) {
-            APU_NOISE_VOL = 0x35;
-            APU_NOISE_LO = 0x0D;
-        } else if (sfx_tick >= 10) {
             APU_NOISE_VOL = 0x30;
             sfx_id = 0;
         }

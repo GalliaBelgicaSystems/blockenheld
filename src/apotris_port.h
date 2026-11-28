@@ -136,13 +136,13 @@ static const unsigned int gravity_fp[19] = {
 #define APO_GARBAGE_DELAY 60   /* 1.0s incoming garbage grace timer */
 #define APO_CLEAR_FLASH    8   /* frames to flash cleared rows */
 
-/* Active piece sprite tile + palette mapping for authentic Apotris colors:
- *   Spr Pal 0: Blue(1), Cyan(2), White(3)   -> I=Cyan(tile1,p0), J=Blue(tile2,p0)
- *   Spr Pal 1: DkOrg(1), Org(2), Yellow(3)  -> L=Orange(tile1,p1), O=Yellow(tile3,p1)
- *   Spr Pal 2: Purple(1), Green(2), White(3)-> S=Green(tile1,p2), T=Purple(tile2,p2)
- *   Spr Pal 3: Gray(1), Red(2), White(3)    -> Z=Red(tile1,p3), Ghost=(tile4,p3)
+/* Active piece sprite tile + palette mapping (Kaartenheld Red / Blue / Green / Gold / Purple):
+ *   Spr Pal 0 (Blue):        Mage Blue(1), Water Blue(2), White(3)  -> I(0x01,p0), J(0x02,p0)
+ *   Spr Pal 1 (Wood/Gold):   Wood(1), Card Gold(2), Fire Gold(3)    -> L(0x08,p1), O(0x03,p1), Ghost(0x04,p1)
+ *   Spr Pal 2 (Green/Pois):  Poison(1), Forest Grn(2), White(3)     -> S(0x09,p2), T(0x0A,p2)
+ *   Spr Pal 3 (Crimson Red): Curtain Red(1), Heart Red(2), White(3) -> Z(0x0B,p3)
  */
-static const unsigned char piece_spr_tile[7] = { 0x01, 0x02, 0x01, 0x03, 0x01, 0x02, 0x01 };
+static const unsigned char piece_spr_tile[7] = { 0x01, 0x02, 0x08, 0x03, 0x09, 0x0A, 0x0B };
 static const unsigned char piece_spr_pal[7]  = { 0,    0,    1,    1,    2,    2,    3    };
 
 /* BG locked-piece tile indices (Pattern Table 0, 0x80..0x86 = distinct Apotris textures) */

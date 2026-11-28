@@ -64,7 +64,7 @@
 #define SPRINT_GOAL      40
 #define ULTRA_SECS       120
 #define DIG_START_ROWS   10
-#define COUNTDOWN_START  75
+#define COUNTDOWN_START  84
 
 #define CALLOUT_NONE    0
 #define CALLOUT_DOUBLE  1
@@ -244,28 +244,28 @@ static const unsigned char palette_splash[16] = {
 
 /* 4 Kaartenheld Biome Palettes (Parchment, Forest, Castle, Dungeon — 16 B each!) */
 static const unsigned char palette_themes[4][16] = {
-    /* 0: PARCHMNT — warm parchment cream, espresso/wood/gold, crimson, obsidian/mithril well */
-    { 0x37, 0x07, 0x17, 0x27,  0x37, 0x06, 0x16, 0x27,  0x37, 0x0F, 0x00, 0x2C,  0x37, 0x0A, 0x1A, 0x27 },
-    /* 1: FOREST   — pale moss leaf, wood/gold, fire crimson, obsidian/emerald well */
+    /* 0: PARCHMNT — warm parchment cream, espresso/wood/gold, crimson, obsidian + wood/card-gold well */
+    { 0x37, 0x07, 0x17, 0x27,  0x37, 0x06, 0x16, 0x27,  0x37, 0x0F, 0x17, 0x27,  0x37, 0x0A, 0x1A, 0x27 },
+    /* 1: FOREST   — pale moss leaf, wood/gold, fire crimson, obsidian + forest/leaf-green well */
     { 0x3A, 0x07, 0x17, 0x27,  0x3A, 0x06, 0x16, 0x27,  0x3A, 0x0F, 0x0A, 0x2A,  0x3A, 0x0A, 0x1A, 0x28 },
-    /* 2: CASTLE   — castle stone light, charcoal/stone/gold, royal curtain, obsidian/mithril */
-    { 0x30, 0x0F, 0x00, 0x27,  0x30, 0x06, 0x16, 0x27,  0x30, 0x0F, 0x00, 0x21,  0x30, 0x02, 0x12, 0x27 },
-    /* 3: DUNGEON  — dark underground obsidian, bone ivory ink, wood/gold, amber locked blocks */
-    { 0x0F, 0x37, 0x17, 0x27,  0x0F, 0x26, 0x16, 0x27,  0x0F, 0x0F, 0x00, 0x27,  0x0F, 0x2A, 0x1A, 0x38 }
+    /* 2: CASTLE   — castle stone light, charcoal/stone/gold, royal curtain, obsidian + mage/water-blue well */
+    { 0x30, 0x0F, 0x00, 0x27,  0x30, 0x06, 0x16, 0x27,  0x30, 0x0F, 0x12, 0x21,  0x30, 0x02, 0x12, 0x27 },
+    /* 3: DUNGEON  — dark underground obsidian, bone ivory ink, wood/gold, underground bronze/gold well */
+    { 0x0F, 0x37, 0x17, 0x27,  0x0F, 0x26, 0x16, 0x27,  0x0F, 0x0F, 0x07, 0x27,  0x0F, 0x2A, 0x1A, 0x38 }
 };
 #define palette_bg (palette_themes[rec.opt_theme & 3])
 
-/* Sprite Palettes mapped to Kaartenheld palette.txt element ramps:
- * Pal 0: Mage Blue(J=0x11), Ice Cyan(I=0x2C), White(0x30)
- * Pal 1: Wood/Bronze(0x17), Iron/Gold(L=0x27), Fire Gold(O=0x38)
- * Pal 2: Poison Purple(T=0x14), Slime Green(S=0x2A), White(0x30)
- * Pal 3: Steel Ghost(0x10), Heart Crimson(Z=0x16), White(0x30)
+/* Sprite Palettes tuned directly to Kaartenheld palette.txt Red / Blue / Green / Gold / Purple:
+ * Pal 0 (Blue):        Mage Blue(J=0x12), Water Blue(I=0x21), White(0x30)
+ * Pal 1 (Wood/Gold):   Wood/Ghost(0x17), Card Gold(L=0x27), Fire Gold(O=0x38)
+ * Pal 2 (Green/Pois):  Poison Purple(T=0x14), Forest/Slime Green(S=0x1A), White(0x30)
+ * Pal 3 (Crimson Red): Curtain Dark Red(0x06), Heart/Goblin Red(Z=0x16), White(0x30)
  */
 static const unsigned char palette_spr[16] = {
-    0x37, 0x11, 0x2C, 0x30,
+    0x37, 0x12, 0x21, 0x30,
     0x37, 0x17, 0x27, 0x38,
-    0x37, 0x14, 0x2A, 0x30,
-    0x37, 0x10, 0x16, 0x30
+    0x37, 0x14, 0x1A, 0x30,
+    0x37, 0x06, 0x16, 0x30
 };
 
 static const char callout_str[11][7] = {
@@ -763,6 +763,7 @@ static void push_messy_row(Player *p) {
     for (x = 0; x < W; x++) if (p->grid[x] != EMPTY) p->over = 1;
     shift_well_up(p->grid);
     for (x = 0; x < W; x++) p->grid[row_off[H - 1] + x] = (x == hole) ? EMPTY : GARBAGE;
+    sfx_trigger(SFX_GARBAGE);
 }
 
 /* Fill outer columns 0..2 and 7..9 for 4-Wide Combo Trainer */
@@ -904,6 +905,10 @@ static void init_player(Player *p, unsigned char lvl) {
     p->dirty_garb = 1;
 }
 
+static void sfx_zp_human(unsigned char id) {
+    if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(id);
+}
+
 static void on_ground_move(void) {
     if (zp_p->y == zp_p->ghost_y) {
         if (zp_p->lock_moves > 0) {
@@ -922,7 +927,7 @@ static unsigned char try_shift(signed char dx) {
     if (!fast_collision()) {
         zp_p->x = nx;
         zp_p->last_rot = 0;
-        if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_MOVE);
+        sfx_zp_human(SFX_MOVE);
         return 1;
     }
     return 0;
@@ -941,7 +946,7 @@ static unsigned char try_rotate(unsigned char cw) {
     if (t == PIECE_O) {
         zp_p->rot = nr;
         zp_p->last_rot = 1;
-        if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_ROTATE);
+        sfx_zp_human(SFX_ROTATE);
         return 1;
     }
 
@@ -971,7 +976,7 @@ static unsigned char try_rotate(unsigned char cw) {
                 zp_p->lowest_y = zp_fo_py;
                 zp_p->lock_moves = APO_LOCK_MOVES;
             }
-            if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_ROTATE);
+            sfx_zp_human(SFX_ROTATE);
             return 1;
         }
     }
@@ -1073,7 +1078,7 @@ static void queue_garbage(Player *target, unsigned char amt) {
         target->garb_amt[GARB_SLOTS - 1] = (sum > 20) ? 20 : sum;
     }
     recalc_garb(target);
-    sfx_trigger(SFX_GARBAGE);
+    if (target == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_GARBAGE);
 }
 
 static unsigned char cancel_garbage(Player *p, unsigned char atk) {
@@ -1118,7 +1123,7 @@ static void apply_ready_garbage(Player *p) {
         recalc_garb(p);
         mark_all_rows_dirty(p);
         EXT->shake_tmr = 5;
-        sfx_trigger(SFX_GARBAGE);
+        if (p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_GARBAGE);
     }
 }
 
@@ -1253,7 +1258,7 @@ static void lock_piece(unsigned char player_no) {
             zp_p->dirty_hud = 1;
         }
         zp_p->combo = -1;
-        if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_LOCK);
+        sfx_zp_human(SFX_LOCK);
         if (mode == MODE_VERSUS && zp_p->garb_total > 0) apply_ready_garbage(zp_p);
         update_danger_state();
         if (!zp_p->over) spawn_piece();
@@ -1351,7 +1356,7 @@ static void lock_piece(unsigned char player_no) {
     for (i = 0; i < cleared; i++) {
         mark_row_dirty(zp_p, zp_p->clear_rows[i]);
     }
-    sfx_trigger((is_diff || pc) ? SFX_QUAD : SFX_CLEAR);
+    sfx_zp_human(SFX_CLEAR);
 }
 
 static void hard_drop(unsigned char player_no) {
@@ -1365,7 +1370,7 @@ static void hard_drop(unsigned char player_no) {
         }
         zp_p->last_rot = 0;
     }
-    if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_HARDDROP);
+    sfx_zp_human(SFX_HARDDROP);
     lock_piece(player_no);
 }
 
@@ -2168,7 +2173,7 @@ static void draw_player_sprites(Player *p, unsigned char wx, unsigned char wy) {
     if (rec.opt_ghost && zp_p->ghost_y > zp_p->y) {
         zp_fo_py = zp_p->ghost_y;
         zp_fo_tile = TILE_SPR_GHOST;
-        zp_fo_pal = 3;
+        zp_fo_pal = 1;
         fast_oam4();
     }
 }
@@ -2276,7 +2281,7 @@ static void draw_menu_nav_hints(unsigned char y1) {
 static void go_menu_sfx(void) {
     mode = MODE_MENU;
     setup_menu_screen();
-    sfx_trigger(SFX_MENU);
+    sfx_trigger(SFX_ACCEPT);
 }
 
 /* ---------- Main Entry Point ---------- */
@@ -2371,8 +2376,8 @@ void main(void) {
                     else if (menu_choice == 5) { mode = MODE_MANUAL;  setup_manual_screen(); }
                     else if (menu_choice == 6) { mode = MODE_SCORES;  setup_scores_screen(); }
                     else                       { mode = MODE_CREDITS; setup_credits_screen(); }
-                    sfx_trigger(SFX_MENU);
                 }
+                sfx_trigger(SFX_ACCEPT);
             }
             if (mode == MODE_MENU) {
                 update_menu_vbuf();
@@ -2425,7 +2430,7 @@ void main(void) {
             if ((pad1 & PAD_SELECT) && (pr1 & PAD_B)) {
                 rec_reset_all();
                 setup_scores_screen();
-                sfx_trigger(SFX_CLEAR);
+                sfx_trigger(SFX_ACCEPT);
             } else if (pr1 & (PAD_START | PAD_A | PAD_B)) {
                 go_menu_sfx();
             }
@@ -2536,12 +2541,10 @@ void main(void) {
                         }
                         p1.dirty_hud = 1;
                         p2.dirty_hud = 1;
-                        if (winner == 1 || (game_mode == GMODE_VS_2P && winner == 2)) bgm_start(BGM_VICTORY);
-                        else sfx_trigger(SFX_GAMEOVER);
+                        bgm_start((winner == 1 || (game_mode == GMODE_VS_2P && winner == 2)) ? BGM_VICTORY : BGM_GAMEOVER);
                     } else {
                         winner = 0;
-                        if (solo_result != 0) bgm_start(BGM_VICTORY);
-                        else sfx_trigger(SFX_GAMEOVER);
+                        bgm_start((solo_result != 0) ? BGM_VICTORY : BGM_GAMEOVER);
                     }
                     rec_record_finish();
                     mode = MODE_GAMEOVER;
@@ -2602,7 +2605,7 @@ void main(void) {
             if ((pr1 & PAD_START) || (game_mode == GMODE_VS_2P && (pr2 & PAD_START))) {
                 mode = prev_mode;
                 bgm_pause(0);
-                sfx_trigger(SFX_MENU);
+                sfx_trigger(SFX_ACCEPT);
             } else if (pr1 & PAD_SELECT) {
                 go_menu_sfx();
             } else {

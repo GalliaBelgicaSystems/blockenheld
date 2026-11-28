@@ -195,57 +195,146 @@ def build_chr():
                 cursor_tile[y][x] = 2
     pt0[0x12] = encode_tile(cursor_tile)
 
-    # --- 6. Apotris Block Textures Remapped for Dark Well + Parchment Mini-Pieces (0x80..0x87) ---
-    # BG Pal 2: 0=ivory shine(0x37), 1=obsidian outline(0x0F), 2=castle stone(0x00), 3=ice/mithril(0x2C).
-    # 0x80 (I): 01blockTexture.png (glossy bevel + ivory specular glint)
-    pt0[0x80] = encode_tile(map_grid(load_8x8("01blockTexture.png"), {0: 1, 1: 1, 2: 2, 3: 3, 4: 0}))
-    # 0x81 (J): 07blockTexture2.png (retro stone bevel)
-    pt0[0x81] = encode_tile(map_grid(load_8x8("07blockTexture2.png"), {0: 1, 1: 1, 2: 2, 3: 3}))
-    # 0x82 (L): 09blockTexture3.png (sharp diamond bevel)
-    pt0[0x82] = encode_tile(map_grid(load_8x8("09blockTexture3.png"), {0: 1, 1: 1, 2: 2, 3: 3}))
-    # 0x83 (O): classic/classic12.png (classic frame + ivory jewel center)
-    pt0[0x83] = encode_tile(map_grid(load_8x8("classic/classic12.png"), {0: 1, 1: 1, 3: 3, 4: 0}))
-    # 0x84 (S): 13blockTexture4.png (diagonal bevel)
-    pt0[0x84] = encode_tile(map_grid(load_8x8("13blockTexture4.png"), {0: 1, 1: 1, 2: 2, 3: 3}))
-    # 0x85 (T): classic/classic11.png (textured classic)
-    pt0[0x85] = encode_tile(map_grid(load_8x8("classic/classic11.png"), {0: 1, 1: 1, 2: 2, 3: 3}))
-    # 0x86 (Z): 17blockTexture5.png (dithered bold + crisp 1px obsidian edge)
-    z_grid = map_grid(load_8x8("17blockTexture5.png"), {0: 1, 1: 2, 3: 3})
-    for i in range(8):
-        z_grid[7][i] = 1
-        z_grid[i][7] = 1
-    pt0[0x86] = encode_tile(z_grid)
-    # 0x87 (Garbage): 27blockTexture9.png (castle dungeon stone block)
-    garb = load_8x8("27blockTexture9.png")
-    garb_mapped = [[2 if c != 0 else 1 for c in row] for row in garb]
-    garb_mapped[1][1] = 3
-    garb_mapped[1][2] = 3
-    garb_mapped[2][1] = 3
+    # --- 6. Kaartenheld Flat Graphic Card / Tile Tetrominos (0x80..0x87 in PT0) ---
+    # Matches Florent Berault's flat Kaartenheld style (card_frames.png, combat-tile.png):
+    # crisp 1px obsidian outline (#), 100% flat solid fill (m), zero 3D bevels or specular
+    # glints, and minimal symmetrical flat accents (s, d, h) so every piece reads cleanly.
+    # BG Pal 2 (Parchment): 0=parchment(0x37), 1=obsidian(0x0F), 2=wood(0x17), 3=card gold(0x27).
+    def parse_art(rows):
+        chmap = {".": 0, "#": 1, "d": 1, "s": 2, "m": 3, "h": 0}
+        return [[chmap[c] for c in r] for r in rows]
+
+    # 0x80 (I): Flat Water Blue card tile (clean 1px flat inset border)
+    art_I = [
+        "########",
+        "#ssssss#",
+        "#smmmms#",
+        "#smmmms#",
+        "#smmmms#",
+        "#smmmms#",
+        "#ssssss#",
+        "########",
+    ]
+    # 0x81 (J): Flat Mage Blue tile (minimal 2x2 dark center pip)
+    art_J = [
+        "########",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "#mmddmm#",
+        "#mmddmm#",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "########",
+    ]
+    # 0x82 (L): Flat Card Gold & Wood tile (card_frames.png miniature with flat dash)
+    art_L = [
+        "########",
+        "#ssssss#",
+        "#smmmms#",
+        "#smhhms#",
+        "#smmmms#",
+        "#smmmms#",
+        "#ssssss#",
+        "########",
+    ]
+    # 0x83 (O): Flat Fire Gold tile (subtle flat 2x2 warm gold center)
+    art_O = [
+        "########",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "#mmssmm#",
+        "#mmssmm#",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "########",
+    ]
+    # 0x84 (S): Flat Forest Green tile (clean flat 2px horizontal card dash)
+    art_S = [
+        "########",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "#mmhhmm#",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "########",
+    ]
+    # 0x85 (T): Flat Poison Purple tile (clean flat 2x2 center pip)
+    art_T = [
+        "########",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "#mmhhmm#",
+        "#mmhhmm#",
+        "#mmmmmm#",
+        "#mmmmmm#",
+        "########",
+    ]
+    # 0x86 (Z): Flat Crimson Red tile (flat 1px dark-red border + flat 2x2 center)
+    art_Z = [
+        "########",
+        "#ssssss#",
+        "#smmmms#",
+        "#smssms#",
+        "#smssms#",
+        "#smmmms#",
+        "#ssssss#",
+        "########",
+    ]
+    # 0x87 (Garbage): Flat dark stone block (minimal 2x2 hollow center)
+    art_G = [
+        "########",
+        "#ssssss#",
+        "#ssssss#",
+        "#ss##ss#",
+        "#ss##ss#",
+        "#ssssss#",
+        "#ssssss#",
+        "########",
+    ]
+
+    piece_arts = [art_I, art_J, art_L, art_O, art_S, art_T, art_Z]
+    for i, art in enumerate(piece_arts):
+        pt0[0x80 + i] = encode_tile(parse_art(art))
+    garb_mapped = parse_art(art_G)
     pt0[0x87] = encode_tile(garb_mapped)
 
-    # Ghost tiles in BG (0x88, 0x89) & glossy preview tile (0x8A)
+    # Ghost tiles in BG (0x88, 0x89) & preview tile (0x8A)
     ghost_out = load_8x8("15blockShadow3.png")
     pt0[0x88] = encode_tile([[2 if c != 0 else 1 for c in row] for row in ghost_out])
     ghost_chk = load_8x8("02blockShadow.png")
     pt0[0x89] = encode_tile([[2 if c != 0 else 1 for c in row] for row in ghost_chk])
-    pt0[0x8A] = encode_tile(map_grid(load_8x8("01blockTexture.png"), {0: 1, 1: 1, 2: 2, 3: 3, 4: 0}))
+    pt0[0x8A] = pt0[0x80]
 
-    # --- 7. Pattern Table 1: Active Piece & Ghost OAM Sprites ---
-    # Derived directly from Apotris 01blockTexture.png & 15blockShadow3.png!
-    # Three color-index variants allow 7 distinct Apotris piece colors using
-    # only NES's 4 sprite palettes:
-    #   Tile 0x01 (Main):  1->0 (outline), 2->1 (shadow), 3->2 (main), 4->3 (specular)
-    #                      Used for I (Cyan, pal0), L (Orange, pal1), S (Green, pal2), Z (Red, pal3)
-    #   Tile 0x02 (Alt):   1->0 (outline), 2->1 (main),   3->1 (main), 4->3 (specular)
-    #                      Used for J (Blue, pal0), T (Purple, pal2)
-    #   Tile 0x03 (Bright):1->1 (rim),     2->2 (shade),  3->3 (bright), 4->3 (specular)
-    #                      Used for O (Yellow, pal1)
-    blk1 = load_8x8("01blockTexture.png")
-    pt1[0x01] = encode_tile(map_grid(blk1, {1: 0, 2: 1, 3: 2, 4: 3}))
-    pt1[0x02] = encode_tile(map_grid(blk1, {1: 0, 2: 1, 3: 1, 4: 3}))
-    pt1[0x03] = encode_tile(map_grid(blk1, {1: 1, 2: 2, 3: 3, 4: 3}))
+    # --- 7. Pattern Table 1: Active Piece & Ghost OAM Sprites (Kaartenheld Medieval Tiles!) ---
+    # Each of the 7 pieces gets a crisp matching medieval tile in PT1 with authentic
+    # Kaartenheld Red / Blue / Green / Gold / Purple palettes (no color clash!):
+    #   Pal 0 (Blue):        1=Mage Blue(0x12),   2=Water Blue(0x21),  3=White(0x30)
+    #   Pal 1 (Wood/Gold):   1=Wood(0x17),        2=Card Gold(0x27),   3=Fire Gold(0x38)
+    #   Pal 2 (Green/Pois):  1=Poison(0x14),      2=Forest Grn(0x1A),  3=White(0x30)
+    #   Pal 3 (Crimson Red): 1=Curtain Red(0x06), 2=Heart Red(0x16),   3=White(0x30)
+    # Map symbols for sprite tiles (0=transparent -> shows dark obsidian well as crisp 1px outline!):
+    #   3-tone (I, L, Z):  #=0, s=1, m=2, h=3
+    #   Alt-1  (J, T):     #=0, s=0, m=1, h=3  (uses ONLY color 1 + highlight 3, zero bleed!)
+    #   Bright (O):        #=1, s=2, m=3, h=3  (wood rim + gold shade + bright fire-gold core!)
+    #   Alt-2  (S):        #=0, s=2, m=2, h=3  (uses ONLY Forest Green 2 + crisp highlight 3, zero purple!)
+    def enc_spr(rows, cmap):
+        return encode_tile([[cmap[c] for c in r] for r in rows])
 
-    # Tile 0x04: Ghost outline sprite from 15blockShadow3.png (uses color 1 = gray in pal3)
+    cm_3tone  = {"#": 0, "d": 0, "s": 1, "m": 2, "h": 3}
+    cm_alt1   = {"#": 0, "d": 0, "s": 1, "m": 1, "h": 3}
+    cm_bright = {"#": 0, "d": 0, "s": 2, "m": 3, "h": 3}
+    cm_alt2   = {"#": 0, "d": 0, "s": 2, "m": 2, "h": 3}
+
+    pt1[0x01] = enc_spr(art_I, cm_3tone)   # I: Water Blue (pal 0)
+    pt1[0x02] = enc_spr(art_J, cm_alt1)    # J: Mage Blue (pal 0)
+    pt1[0x03] = enc_spr(art_O, cm_bright)  # O: Gilded Fire Gold (pal 1)
+    pt1[0x08] = enc_spr(art_L, cm_3tone)   # L: Carved Wood & Gold (pal 1)
+    pt1[0x09] = enc_spr(art_S, cm_alt2)    # S: Forest / Slime Green (pal 2)
+    pt1[0x0A] = enc_spr(art_T, cm_alt1)    # T: Poison Purple (pal 2)
+    pt1[0x0B] = enc_spr(art_Z, cm_3tone)   # Z: Kaartenheld Crimson Red (pal 3)
+
+    # Tile 0x04: Ghost outline sprite from 15blockShadow3.png (uses color 1 = warm wood in pal 1)
     pt1[0x04] = encode_tile([[1 if c != 0 else 0 for c in row] for row in ghost_out])
     # Tile 0x05: Ghost checker sprite from 02blockShadow.png
     pt1[0x05] = encode_tile([[1 if c != 0 else 0 for c in row] for row in ghost_chk])
