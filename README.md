@@ -1,6 +1,6 @@
 # Blockenheld — A Kaartenheld Tale (NES)
 
-**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a 60 FPS port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware with **12 game modes** (8 Solo modes, **Kaartenheld Dungeon Gauntlet**, **VS CPU Bot**, **2P Local Versus**, and **4P Battle** with NES Four Score / Famicom 4-Player Adapter & Bot Fill), **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
+**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a **60.0 FPS** port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware — featuring **12 game modes**, including **4-Player Battle** (four full 10×20 wells on a single NES screen via Four Score / Famicom 4P Adapter + Bot Fill at a locked 60.0 FPS!), **Kaartenheld Dungeon Gauntlet**, **VS CPU Bot**, **2P Local Versus**, **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
 
 * **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P/4P Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across every mode — including **4P Battle with 4 simultaneous HARD Bots**.
 * **Mapper:** **MMC1 / SxROM (Mapper 1)** — 64 KB PRG-ROM (4 × 16 KB banks with reset stubs), 8 KB CHR-ROM, 8 KB battery-backed WRAM at `$6000–$7FFF` (73,744 bytes total).
@@ -124,9 +124,9 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
   * **GHOST (`ON/OFF`):** Toggle the ghost landing preview.
   * **ALLSPIN (`ON/OFF`):** Enable immobile All-Spin detection (`SPIN!` bonus + B2B + attack) on every tetromino in addition to 3-corner T-Spins.
   * **ZONE (`ON/OFF`):** Toggle the *Tetris Effect*-style **Zone** meter in Solo modes (clear lines to fill the meter; press `SELECT+DOWN` at ≥ 50% to freeze gravity and stack cleared lines at the bottom for huge `ZONE!!` / `OCTO!!` explosions).
-  * **VS SETS (`FT1` / `FT3` / `FT5`) & VS HDCP (`0R–6R`):** Match set length and starting garbage handicap for P1 in 2P Versus.
-* **Game Feel:** Hardware PPU Y-scroll **screen shake** on Quads/T-Spins/All-Spins/Zone bursts/incoming garbage, **Danger / Panic** crimson border pulse + faster BGM tempo when stacked near the top, **IRS & IHS** (Initial Rotation / Hold Systems), **Quick-Restart (`SELECT+START`)**, and **end-of-run `PPS`**.
-* **In-Game Manual (`INSTRUCTIONS`):** 6-section browsable reference built directly into the ROM (`L/R/A` to flip pages, `START/B` to return) covering Controls, Solo Modes 1–4, Solo Modes 5–8, VS & Dungeon Gauntlet (9–11), Zone & Mechanics, and Options & SRAM Scores.
+  * **VS SETS (`FT1` / `FT3` / `FT5`) & VS HDCP (`0R–6R`):** Match set length (used across 2P Versus, VS CPU Bot, and 4P Battle rounds) and starting garbage handicap for P1 in 2P Versus.
+* **Game Feel:** Hardware PPU Y-scroll **screen shake** on Quads/T-Spins/All-Spins/Zone bursts/incoming garbage, **fast golden-white glowing well border pulse** during active **Zone** (speeding up in the final 45 frames), **Danger / Panic** crimson border pulse + faster BGM tempo when stacked near the top, **IRS & IHS** (Initial Rotation / Hold Systems), **Quick-Restart (`SELECT+START`)**, and **end-of-run `PPS`**.
+* **In-Game Manual (`INSTRUCTIONS`):** 6-section browsable reference built directly into the ROM (`L/R/A` to flip pages, `START/B` to return) covering Controls, Solo Modes 1–4, Solo Modes 5–8, VS, Gauntlet & 4P (9–12), Zone & Mechanics, and Options & SRAM Scores.
 * **High Scores Screen (`HIGH SCORES`):** Tracks Marathon Score & Lines, 40L Sprint Best Time, 2M Ultra Best Score, Dig Mode Best Time, VS CPU Wins/Games, Gauntlet Clears, and Endless Cheese Best Lines in battery SRAM (`$6000`) with `NEWBEST!` alerts and `SELECT+B` reset.
 
 ## License
