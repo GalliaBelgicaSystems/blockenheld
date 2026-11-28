@@ -1,5 +1,5 @@
 /*
- * EverBlocks Duo — NES port of Apotris core gameplay tables & tuning.
+ * BlocksHeld — NES port of Apotris core gameplay tables & tuning.
  *
  * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
  * by akouzoukos and contributors, licensed under GNU AGPL v3.

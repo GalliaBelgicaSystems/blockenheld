@@ -1,5 +1,6 @@
 /*
- * EverBlocks Duo — NES port of Apotris (1P Modes + VS CPU Bot + 2P Local Versus)
+ * BlocksHeld — NES port of Apotris (Kaartenheld Universe)
+ * 1P Modes + VS CPU Bot + 2P Local Versus
  *
  * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
  * by akouzoukos and contributors.
@@ -257,7 +258,7 @@ static const char gmode_names[GMODE_COUNT][11] = {
 };
 
 static const char solo_headers[4][19] = {
-    "EVERBLOCKS - SOLO ",
+    "BLOCKSHELD - SOLO ",
     "40-LINE SPRINT    ",
     "2-MINUTE ULTRA    ",
     "DIG GARBAGE MODE  "
@@ -1263,15 +1264,15 @@ static void setup_menu_screen(void) {
     vram_fill(TILE_EMPTY, 32 * 30);
 
     attr_clear(0);
-    attr_rect(6, 2, 20, 2, 1);    /* EVERBLOCKS DUO in Kaartenheld Crimson */
-    attr_rect(6, 4, 20, 2, 3);    /* NES EDITION in Forest Green */
+    attr_rect(6, 2, 20, 2, 1);    /* BLOCKSHELD in Kaartenheld Crimson */
+    attr_rect(6, 4, 20, 2, 3);    /* A KAARTENHELD TALE in Forest Green */
     attr_rect(4, 8, 24, 10, 0);   /* Menu items in Espresso on Parchment */
     attr_rect(4, 20, 24, 4, 3);   /* Controls in Forest Green */
     attr_rect(4, 25, 24, 2, 1);   /* Gallia Belgica Systems in Crimson */
     attr_flush_off();
 
-    text_off(9, 3, "EVERBLOCKS DUO");
-    text_off(10, 5, "NES  EDITION");
+    text_off(11, 3, "BLOCKSHELD");
+    text_off(7, 5, "A KAARTENHELD TALE");
 
     vram_adr(nt_addr(6, 7));
     for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
@@ -1399,9 +1400,9 @@ static void setup_credits_screen(void) {
 
     attr_clear(0);
     attr_rect(6, 2, 20, 2, 1);    /* CREDITS in Kaartenheld Crimson */
-    attr_rect(4, 6, 24, 4, 0);    /* EverBlocks Duo / GBS in Espresso */
-    attr_rect(2, 10, 28, 8, 1);   /* Apotris citation in Crimson */
-    attr_rect(2, 18, 28, 4, 3);   /* Music & NESLIB in Forest Green */
+    attr_rect(4, 6, 24, 4, 0);    /* BlocksHeld / GBS in Espresso */
+    attr_rect(2, 10, 28, 6, 1);   /* Apotris citation in Crimson */
+    attr_rect(2, 16, 28, 8, 3);   /* Kaartenheld team & NESLIB in Forest Green */
     attr_rect(6, 24, 20, 4, 0);   /* Press Any Button in Espresso */
     attr_flush_off();
 
@@ -1410,18 +1411,20 @@ static void setup_credits_screen(void) {
     vram_adr(nt_addr(6, 5));
     for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
 
-    text_off(9, 7, "EVERBLOCKS DUO");
+    text_off(11, 7, "BLOCKSHELD");
     text_off(5, 8, "GALLIA BELGICA SYSTEMS");
 
-    text_off(8, 11, "BASED ON APOTRIS");
-    text_off(4, 12, "BY AKOUZOUKOS & CONTRIBS");
-    text_off(10, 13, "APOTRIS.COM");
-    text_off(4, 15, "GAMEPLAY & BLOCK SPRITES");
-    text_off(4, 16, "PORTED UNDER GNU AGPL V3");
+    text_off(8, 10, "BASED ON APOTRIS");
+    text_off(4, 11, "BY AKOUZOUKOS & CONTRIBS");
+    text_off(10, 12, "APOTRIS.COM");
+    text_off(4, 14, "GAMEPLAY & BLOCK SPRITES");
+    text_off(4, 15, "PORTED UNDER GNU AGPL V3");
 
+    text_off(5, 17, "ART BY FLORENT BERAULT");
     text_off(6, 18, "MUSIC BY JONAS BRYAN");
-    text_off(5, 20, "NESLIB BY SHIRU / CLBR");
-    text_off(9, 21, "(ZLIB LICENSE)");
+    text_off(5, 19, "CODE:  BRUNO RODRIGUES");
+    text_off(5, 21, "NESLIB BY SHIRU / CLBR");
+    text_off(9, 22, "(ZLIB LICENSE)");
 
     text_off(8, 25, "PRESS ANY BUTTON");
 

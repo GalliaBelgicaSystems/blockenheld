@@ -1,5 +1,5 @@
 /*
- * EverBlocks Duo (Apotris NES Port) — NES 2A03 APU SFX + Chiptune BGM driver.
+ * BlocksHeld (Apotris NES Port) — NES 2A03 APU SFX + Chiptune BGM driver.
  * License: GNU AGPL v3 (see ../LICENSE).
  *
  * Channel allocation:

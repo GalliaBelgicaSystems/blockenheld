@@ -1,6 +1,6 @@
-# EverBlocks Duo — Apotris NES Port
+# BlocksHeld — A Kaartenheld Tale (NES)
 
-**EverBlocks Duo** is a Nintendo Entertainment System (NES / Famicom) port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors), built by **Gallia Belgica Systems** for 6502 / 2 KB RAM hardware with **Single-Player modes**, **VS CPU Bot**, **Two-Player Local Versus**, and **classic NES/Game Boy-inspired chiptune music**.
+**BlocksHeld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a 60 FPS port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware with **Single-Player modes**, **VS CPU Bot**, **Two-Player Local Versus**, and **Kaartenheld chiptune music**.
 
 * **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P Local Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across 1P, VS CPU Bot, and 2P Versus.
 * **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total, battery-backed SRAM at `$6000`) for universal compatibility.
@@ -23,8 +23,9 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
 * **Reused from Apotris (`../apotris`):**
   * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, Versus garbage queue/cancelling rules, and heuristic CPU Bot evaluation (`source/tetromino.cpp`, `source/blockEngine.cpp`, `source/bot.cpp`, `include/blockEngine.hpp`).
   * Glossy/classic 8×8 block textures (`sprites/01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`), ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
-* **Gallia Belgica Systems / Kaartenheld Visual Style:**
-  * Intrepid 8×8 pixel font (`assets/intrepid.png`), pointing-hand menu cursor (`assets/menu_cursor.png`), Gallia Belgica Systems boot splash (`assets/gallia_belgica_systems.png`), warm parchment/wood/crimson/forest UI palette, carved wood-and-gold well borders, and element-inspired tetromino palette ramps adapted from *Kaartenheld*.
+* **Gallia Belgica Systems / Kaartenheld Universe:**
+  * **Art & Visual Direction by Florent Bérault:** warm parchment/wood/crimson/forest palette (`palette.txt`), pointing-hand menu cursor (`assets/menu_cursor.png`), carved wood-and-gold well borders, and element-inspired tetromino palette ramps adapted from *Kaartenheld*, paired with the Intrepid 8×8 pixel font (`assets/intrepid.png`) and the Gallia Belgica Systems boot splash (`assets/gallia_belgica_systems.png`).
+  * **Programming by Bruno Rodrigues.**
 * **Audio (`src/sfx.h`):** Lightweight NES 2A03 APU driver with SFX and selectable BGM ported from *Kaartenheld* Game Boy `.uge` tracks by **Jonas Bryan**:
   * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
   * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
@@ -44,12 +45,12 @@ See [PORTING.md](PORTING.md) for full technical porting details.
    ```sh
    make
    ```
-   Output: `build/EverBlocksDuo.nes` (NROM-256, Mapper 0).
+   Output: `build/BlocksHeld.nes` (NROM-256, Mapper 0).
 3. Play in an emulator:
    ```sh
-   fceux build/EverBlocksDuo.nes
+   fceux build/BlocksHeld.nes
    # or
-   mesen build/EverBlocksDuo.nes
+   mesen build/BlocksHeld.nes
    ```
 
 ## Controls (Player 1 = Controller 1, Player 2 = Controller 2)

@@ -1,5 +1,5 @@
 {
-  description = "Nix NES Homebrew Development Kit (EverBlocks Duo)";
+  description = "Nix NES Homebrew Development Kit (BlocksHeld)";
 
   nixConfig = {
     extra-substituters = [
@@ -83,8 +83,8 @@
             export NESLIB_DIR="${neslib}/share/neslib"
             echo "NES dev shell — cc65 $(cc65 --version 2>&1 | head -n1)"
             echo "NESLIB: $NESLIB_DIR (vendored as ./neslib.h, ./neslib.sinc, ./display.sinc, ./crt0.s)"
-            echo "Build:  make  →  build/EverBlocksDuo.nes"
-            echo "Test:   fceux build/EverBlocksDuo.nes  |  mesen build/EverBlocksDuo.nes"
+            echo "Build:  make  →  build/BlocksHeld.nes"
+            echo "Test:   fceux build/BlocksHeld.nes  |  mesen build/BlocksHeld.nes"
           '';
         };
       }

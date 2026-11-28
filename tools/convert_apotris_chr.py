@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Convert Apotris 8x8 sprites and font (../apotris/sprites/) into an 8 KB NES
-2bpp CHR-ROM (assets/tiles.chr) for EverBlocks Duo (Apotris NES Port).
+2bpp CHR-ROM (assets/tiles.chr) for BlocksHeld (Kaartenheld Universe / Apotris NES Port).
 
 Source assets: Apotris (https://gitea.com/akouzoukos/apotris)
 License: GNU AGPL v3 (see ../LICENSE).
