@@ -1,0 +1,9 @@
+build/*
+!build/.gitkeep
+!build/EverBlocksDuo.nes
+*.o
+*.map
+*.sym
+*.lst
+__pycache__/
+*.pyc
