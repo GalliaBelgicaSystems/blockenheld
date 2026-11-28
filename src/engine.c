@@ -253,13 +253,19 @@ void rec_record_finish_b2(void) {
                 new_record = 1;
             }
         }
-    } else if (game_mode == GMODE_VS_CPU) {
-        if (rec.cpu_games < 999u) rec.cpu_games++;
-        if (winner == 1 && rec.cpu_wins < 999u) {
-            rec.cpu_wins++;
-            new_record = 1;
+    } else if (game_mode == GMODE_MULTI && prev_mode == MODE_VERSUS) {
+        unsigned char s0 = EXT->fp_slot[EXT->mp_2p_idx[0]];
+        unsigned char s1 = EXT->fp_slot[EXT->mp_2p_idx[1]];
+        if ((s0 == SLOT_HUMAN && s1 == SLOT_CPU) || (s0 == SLOT_CPU && s1 == SLOT_HUMAN)) {
+            if (rec.cpu_games < 999u) rec.cpu_games++;
+            if (winner >= 1 && winner <= 2 &&
+                EXT->fp_slot[EXT->mp_2p_idx[winner - 1]] == SLOT_HUMAN &&
+                rec.cpu_wins < 999u) {
+                rec.cpu_wins++;
+                new_record = 1;
+            }
+            changed = 1;
         }
-        changed = 1;
     } else if (game_mode == GMODE_GAUNTLET && winner == 1 && EXT->gauntlet_stage >= 3) {
         if (rec.gauntlet_clears < 999u) rec.gauntlet_clears++;
         new_record = 1;

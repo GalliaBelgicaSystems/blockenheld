@@ -1,6 +1,6 @@
 # Blockenheld — A Kaartenheld Tale (NES)
 
-**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a **60.0 FPS** port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware — featuring **11 game modes**, including **Unified 2P–4P Multiplayer** (each of P1–P4 configurable as `HUMAN`, `CPU`, or `OFF`, automatically launching full-size 2P side-by-side Versus for 2 players or 2×2 quarter-tile 3P/4P Battle via Four Score / Famicom 4P Adapter at a locked 60.0 FPS!), **Kaartenheld Dungeon Gauntlet**, **VS CPU Bot**, **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
+**Blockenheld** is a Nintendo Entertainment System (NES / Famicom) puzzle game set in the **Kaartenheld** universe, built by **Gallia Belgica Systems** as a **60.0 FPS** port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors) for 6502 / 2 KB RAM hardware — featuring **10 game modes**, including **Unified 2P–4P Multiplayer** (each of P1–P4 configurable as `HUMAN`, `CPU`, or `OFF`, automatically launching full-size 2P side-by-side Versus for 2 players or 2×2 quarter-tile 3P/4P Battle via Four Score / Famicom 4P Adapter at a locked 60.0 FPS!), **Kaartenheld Dungeon Gauntlet**, **4 Biome Themes**, **Zone mode**, and **Kaartenheld chiptune music**.
 
 * **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P/4P Versus) and real hardware / Evercade VS-R via EverSD. Runs locked at **60.0 FPS** across every mode — including **4P Battle with 4 simultaneous HARD Bots**.
 * **Mapper:** **MMC1 / SxROM (Mapper 1)** — 64 KB PRG-ROM (4 × 16 KB banks with reset stubs), 8 KB CHR-ROM, 8 KB battery-backed WRAM at `$6000–$7FFF` (73,744 bytes total).
@@ -80,9 +80,9 @@ A prebuilt release ROM is committed at `dist/Blockenheld.nes`. To build from sou
 
 In **Pause** or **Game Over** (which also displays your run's **Pieces Per Second `PPS:X.X`**), press **START** to resume/rematch (or advance to the next foe in Gauntlet) or **SELECT** to return to the title menu.
 
-## Game Modes (All 11 Modes)
+## Game Modes (All 10 Modes)
 
-Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatically switches between `LEVEL` (01–15), `BOT` (`EASY`/`MED`/`HARD`), `STAGE` (`STG1`–`BOSS`), or `SETUP: 2-4P` depending on the selected mode. Selecting `MULTIPLAY` opens the unified **Multiplayer** lobby.
+Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatically switches between `LEVEL` (01–15), `STAGE` (`STG1`–`BOSS`), or `SETUP: 2-4P` depending on the selected mode. Selecting `MULTIPLAY` opens the unified **Multiplayer** lobby.
 
 | # | Menu Label | Players | Goal / Rules | SRAM Record |
 |---|---|---|---|---|
@@ -95,8 +95,7 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
 | 7 | `INVISIBLE` | 1P | Locked blocks turn invisible until line-clear flash | Shared Marathon Best |
 | 8 | `4-WIDE REN` | 1P | Center 4-wide well with permanent side walls + 3-cell residual | — |
 | 9 | `GAUNTLET` | 1P vs CPU | 4-stage Kaartenheld Boss Rush (`SLM → GOB → MIM → BOS`) | Dungeon Clears |
-| 10 | `VS CPU BOT` | 1P vs CPU | Versus battle vs heuristic CPU (`EASY` / `MED` / `HARD`) | CPU Wins / Games |
-| 11 | `MULTIPLAY` | 2–4P / CPUs | Unified 2P/3P/4P lobby (`P1–P4`: `HUMAN` / `CPU` / `OFF`) | — |
+| 10 | `MULTIPLAY` | 2–4P / CPUs | Unified 2P/3P/4P lobby (`P1–P4`: `HUMAN` / `CPU` / `OFF`) | 1P vs CPU Wins/Games |
 
 ### Mode Details
 
@@ -114,9 +113,8 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
   * **STG3 — `MIM` (Mimic):** `MED` AI, fast cadence, messy cheese garbage.
   * **BOSS — `BOS` (Dungeon Boss):** `HARD` AI, rapid placement, messy cheese garbage.
   Beat a stage and press **START** on `NEXT FOE` to advance; clearing Stage 4 (`DUNGEON!`) increments your persistent `GAUNT` clear counter.
-* **10. `VS CPU BOT`:** Side-by-side versus battle against an incremental 6502 heuristic CPU Bot (**EASY**, **MED**, or **HARD**) with full garbage queue, red garbage meters, garbage cancelling, and optional **FT1 / FT3 / FT5** match sets.
-* **11. `MULTIPLAY` (Unified 2P / 3P / 4P Multiplayer):** Single pre-match lobby where each of `P1–P4` can be independently set to **`HUMAN`**, **`CPU`**, or **`OFF`** (enforcing at least 2 active players):
-  * **2 active players:** Automatically launches the full-size **8×8 side-by-side 2P Versus** layout (supports Human vs Human with optional `VS HDCP`, Human vs CPU, CPU vs CPU, or RetroArch / Mesen Netplay).
+* **10. `MULTIPLAY` (Unified 2P / 3P / 4P Multiplayer):** Single pre-match lobby where each of `P1–P4` can be independently set to **`HUMAN`**, **`CPU`**, or **`OFF`** (enforcing at least 2 active players):
+  * **2 active players:** Automatically launches the full-size **8×8 side-by-side 2P Versus** layout (supports Human vs Human with optional `VS HDCP`, Human vs CPU — tracked in SRAM `CPU` Wins/Games — CPU vs CPU, or RetroArch / Mesen Netplay).
   * **3 or 4 active players:** Automatically launches the **2×2 quarter-tile Battle** layout (four full **10×20** wells using 4×4 pixel quarter-tile packing and 1–2 OAM sprites/piece for zero scanline flicker, with any `OFF` slot cleanly disabled), running at a **locked 60.0 FPS** even with 4 simultaneous HARD CPUs!
   * **TARGET (3P/4P):** `ALL` (send garbage to every living opponent), `NEXT` (clockwise to the next surviving player), or `RAND` (random surviving opponent); automatically displays `2P VS` when 2 players are active.
   * **CPU LV (`EASY` / `MED` / `HARD`)** and **START LEVEL (`01–15`)**, plus optional **FT1 / FT3 / FT5** match sets from Options.
@@ -129,10 +127,10 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
   * **GHOST (`ON/OFF`):** Toggle the ghost landing preview.
   * **ALLSPIN (`ON/OFF`):** Enable immobile All-Spin detection (`SPIN!` bonus + B2B + attack) on every tetromino in addition to 3-corner T-Spins.
   * **ZONE (`ON/OFF`):** Toggle the *Tetris Effect*-style **Zone** meter in Solo modes (clear lines to fill the meter; press `SELECT+DOWN` at ≥ 50% to freeze gravity and stack cleared lines at the bottom for huge `ZONE!!` / `OCTO!!` explosions).
-  * **VS SETS (`FT1` / `FT3` / `FT5`) & VS HDCP (`0R–6R`):** Match set length (used across 2P Versus, VS CPU Bot, and 4P Battle rounds) and starting garbage handicap for P1 in 2P Versus.
+  * **VS SETS (`FT1` / `FT3` / `FT5`) & VS HDCP (`0R–6R`):** Match set length (used across 2P/3P/4P Multiplayer rounds) and starting garbage handicap for P1 in 2P Human vs Human.
 * **Game Feel:** Hardware PPU Y-scroll **screen shake** on Quads/T-Spins/All-Spins/Zone bursts/incoming garbage, **fast golden-white glowing well border pulse** during active **Zone** (speeding up in the final 45 frames), **Danger / Panic** crimson border pulse + faster BGM tempo when stacked near the top, **IRS & IHS** (Initial Rotation / Hold Systems), **Quick-Restart (`SELECT+START`)**, and **end-of-run `PPS`**.
-* **In-Game Manual (`INSTRUCTIONS`):** 6-section browsable reference built directly into the ROM (`L/R/A` to flip pages, `START/B` to return) covering Controls, Solo Modes 1–4, Solo Modes 5–8, VS, Gauntlet & 4P (9–12), Zone & Mechanics, and Options & SRAM Scores.
-* **High Scores Screen (`HIGH SCORES`):** Tracks Marathon Score & Lines, 40L Sprint Best Time, 2M Ultra Best Score, Dig Mode Best Time, VS CPU Wins/Games, Gauntlet Clears, and Endless Cheese Best Lines in dual-copy checksummed battery SRAM (`$6000` primary / `$7F00` backup) with `NEWBEST!` alerts and `SELECT+B` reset.
+* **In-Game Manual (`INSTRUCTIONS`):** 6-section browsable reference built directly into the ROM (`L/R/A` to flip pages, `START/B` to return) covering Controls, Solo Modes 1–4, Solo Modes 5–8, Gauntlet & Multiplayer (9–10), Zone & Mechanics, and Options & SRAM Scores.
+* **High Scores Screen (`HIGH SCORES`):** Tracks Marathon Score & Lines, 40L Sprint Best Time, 2M Ultra Best Score, Dig Mode Best Time, 1P vs CPU Wins/Games, Gauntlet Clears, and Endless Cheese Best Lines in dual-copy checksummed battery SRAM (`$6000` primary / `$7F00` backup) with `NEWBEST!` alerts and `SELECT+B` reset.
 
 ## License
 

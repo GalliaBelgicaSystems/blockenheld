@@ -128,10 +128,7 @@ void update_menu_vbuf(void) {
 
     vbuf_str(15, 9, gmode_names[game_mode], 10);
 
-    if (game_mode == GMODE_VS_CPU) {
-        vbuf_str(8, 11, "BOT:   ", 7);
-        vbuf_str(15, 11, bot_names[bot_level], 4);
-    } else if (game_mode == GMODE_GAUNTLET) {
+    if (game_mode == GMODE_GAUNTLET) {
         vbuf_str(8, 11, "STAGE: ", 7);
         vbuf_str(15, 11, boss_stage_lbl[EXT->gauntlet_stage & 3], 4);
     } else if (game_mode == GMODE_MULTI) {
@@ -244,17 +241,15 @@ static const char man_p2[] =
     "\x02\x15" "6 & 7 SHARE MARATHON BEST\0"
     "\xFF";
 static const char man_p3[] =
-    "\x03\x04" "4/6 VS, GAUNTLET & MP\0"
+    "\x03\x04" "4/6 GAUNTLET & MULTI\0"
     "\x02\x07" "9. KAARTENHELD GAUNTLET\0"
     "\x05\x08" "4-STAGE BOSS RUSH:\0"
     "\x05\x09" "SLM->GOB->MIM->BOSS\0"
-    "\x02\x0B" "10. VS CPU BOT\0"
-    "\x06\x0C" "EASY/MED/HARD + SETS\0"
-    "\x02\x0E" "11. MULTIPLAYER (2P-4P)\0"
-    "\x05\x0F" "P1-P4: HUMAN / CPU / OFF\0"
+    "\x02\x0C" "10. MULTIPLAYER (2P-4P)\0"
+    "\x05\x0E" "P1-P4: HUMAN / CPU / OFF\0"
     "\x05\x10" "2 ACTIVE = FULL 2P VS\0"
-    "\x05\x11" "3-4 ACTIVE = QUAD BATTLE\0"
-    "\x05\x12" "TGT: ALL / NEXT / RAND\0"
+    "\x05\x12" "3-4 ACTIVE = QUAD BATTLE\0"
+    "\x05\x14" "TGT: ALL / NEXT / RAND\0"
     "\x02\x16" "4P SUPPORTS 4-SCORE & FC!\0"
     "\xFF";
 static const char man_p4[] =
@@ -447,17 +442,12 @@ void setup_versus_screen(void) {
         text_off(15, 11, t1);
         text_off(20, 27, t1);
         text_off(23, 27, "L:000");
-    } else if (game_mode == GMODE_GAUNTLET) {
+    } else {
         text_off(15, 8, "P1");
         text_off(2, 27, "P1");
         text_off(14, 11, boss_tag[EXT->gauntlet_stage & 3]);
         text_off(19, 27, boss_tag[EXT->gauntlet_stage & 3]);
         text_off(23, 27, "L:000");
-    } else {
-        text_off(15, 8, "P1");
-        text_off(2, 27, "P1");
-        text_off(15, 11, "AI");
-        text_off(20, 27, "AI L:000");
     }
 
     ppu_on_all();

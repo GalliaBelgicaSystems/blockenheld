@@ -24,7 +24,7 @@ Apotris's third-party tracker music (`.mod`/`.it`) and multiboot `.vgm`/`.wav` s
 * **7-Bag Randomizer & Queue** (`BAG_7`): 14-slot two-bag buffer supporting 3-piece NEXT preview (Solo) and 1-piece NEXT preview (Versus), seeded with Apotris-style input entropy (`sampleEntropy` pattern).
 * **Extra Apotris Modes:** 40-Line Sprint, 2-Minute Ultra, and 10-Row Dig Mode with live `MM:SS` timers and `3-2-1-GO!` round countdown.
 * **Versus Garbage System** (`source/blockEngine.cpp` `garbageQueue`): 4-slot fixed garbage queue per player with 60-frame grace timer, incoming garbage cancelling on line clears, live vertical garbage meter, and clustered-hole rising rows.
-* **CPU Bot (`src/bot.c`):** Lightweight incremental 6502 heuristic bot inspired by `source/bot.cpp` — time-sliced placement evaluation (clears, holes, landing depth, surface bumpiness) at locked 60.0 FPS across both VS CPU Bot and 4-Player Battle (up to 4 simultaneous HARD Bots), with EASY / MED / HARD pacing.
+* **CPU Bot (`src/bot.c`):** Lightweight incremental 6502 heuristic bot inspired by `source/bot.cpp` — time-sliced placement evaluation (clears, holes, landing depth, surface bumpiness) at locked 60.0 FPS across Gauntlet and Unified Multiplayer (up to 4 simultaneous HARD CPUs), with EASY / MED / HARD pacing.
 
 ### 2. Visual Assets (`tools/convert_apotris_chr.py` → `assets/tiles.chr`, via `make assets`)
 Converted from the four vendored [Apotris](https://gitea.com/akouzoukos/apotris) sprites in `assets/apotris/` (see [assets/apotris/ATTRIBUTION.md](assets/apotris/ATTRIBUTION.md)), plus Gallia Belgica Systems studio boot logo and Kaartenheld assets (`assets/palette.txt`, `assets/intrepid.png`, `assets/menu_cursor.png`), into an 8 KB NES 2bpp CHR-ROM:

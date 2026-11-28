@@ -1,17 +1,17 @@
 /*
  * Blockenheld — NES port of Apotris (Kaartenheld Universe)
- * 1P Modes + VS CPU Bot + 2P Local Versus
+ * 1P Modes + Kaartenheld Gauntlet + Unified 2P-4P Multiplayer
  *
  * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
  * by akouzoukos and contributors.
  * Code & Apotris-derived CHR assets: GNU AGPL v3 (see ../LICENSE).
  * Vendored NESLIB (neslib.h / neslib.sinc / crt0.s): zlib.
  *
- * Modes (11 total):
+ * Modes (10 total):
  *   - 1P Solo: Marathon, 40L Sprint, 2M Ultra, Dig Mode, Cheese Dig,
  *              Master 20G, Invisible Phantom, 4-Wide REN Trainer
  *   - VS/Boss: Kaartenheld Dungeon Gauntlet (4-stage Boss Rush),
- *              VS CPU Bot (Easy / Med / Hard), Unified Multiplayer (2P-4P)
+ *              Unified Multiplayer (2P-4P: P1-P4 HUMAN / CPU / OFF)
  *
  * Controls (Player 1 = Pad 1, Player 2 = Pad 2):
  *   Left / Right : Move (Apotris DAS=8, ARR=2)
@@ -211,7 +211,6 @@ const char gmode_names[GMODE_COUNT][11] = {
     "INVISIBLE ",
     "4-WIDE REN",
     "GAUNTLET  ",
-    "VS CPU BOT",
     "MULTIPLAY "
 };
 
@@ -613,7 +612,7 @@ static void step_active_players(void) {
             if (EXT->fp_slot[EXT->mp_2p_idx[0]] == SLOT_CPU) cpu1 = 1;
             if (EXT->fp_slot[EXT->mp_2p_idx[1]] == SLOT_CPU) cpu2 = 1;
         } else {
-            cpu2 = 1; /* GMODE_VS_CPU or GMODE_GAUNTLET */
+            cpu2 = 1; /* GMODE_GAUNTLET */
         }
     }
 
@@ -814,8 +813,7 @@ void main(void) {
                     EXT->gauntlet_stage = 0;
                     EXT->match_over = 0;
                 } else if (menu_choice == 1) {
-                    if (game_mode == GMODE_VS_CPU) bot_level = step_wrap(bot_level, 2, right);
-                    else if (game_mode == GMODE_GAUNTLET) EXT->gauntlet_stage = step_wrap(EXT->gauntlet_stage, 3, right);
+                    if (game_mode == GMODE_GAUNTLET) EXT->gauntlet_stage = step_wrap(EXT->gauntlet_stage, 3, right);
                     else if (game_mode != GMODE_MULTI) start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, right));
                 } else {
                     bgm_choice = step_wrap(bgm_choice, 2, right);

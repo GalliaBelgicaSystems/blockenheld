@@ -40,9 +40,8 @@
 #define GMODE_INVIS    6
 #define GMODE_4WIDE    7
 #define GMODE_GAUNTLET 8
-#define GMODE_VS_CPU   9
-#define GMODE_MULTI    10
-#define GMODE_COUNT    11
+#define GMODE_MULTI    9
+#define GMODE_COUNT    10
 
 /* Multiplayer slot configuration (each of P1..P4 in unified Multiplayer lobby) */
 #define SLOT_HUMAN 0
