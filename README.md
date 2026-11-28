@@ -1,8 +1,8 @@
 # EverBlocks Duo — Apotris NES Port
 
-**EverBlocks Duo** is a Nintendo Entertainment System (NES / Famicom) port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors), adapted for 6502 / 2 KB RAM hardware with **Single-Player Marathon** and **Two-Player Local Versus** modes.
+**EverBlocks Duo** is a Nintendo Entertainment System (NES / Famicom) port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors), built by **Gallia Belgica Systems** for 6502 / 2 KB RAM hardware with **Single-Player modes**, **VS CPU Bot**, **Two-Player Local Versus**, and **classic NES/Game Boy-inspired chiptune music**.
 
-* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch) and real hardware / Evercade VS-R via EverSD.
+* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch — including online Netplay via RetroArch/Mesen on 2P Local Versus) and real hardware / Evercade VS-R via EverSD.
 * **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total) for universal compatibility.
 * **License:** **GNU AGPL v3** (switched from EUPL-1.2 to cleanly reuse Apotris's code, gameplay tables, font, and 8×8 sprite assets).
 
@@ -11,16 +11,21 @@
 This project is a derivative NES port based on **Apotris** (<https://apotris.com>, <https://gitea.com/akouzoukos/apotris>) by **akouzoukos** and the Apotris contributors, originally licensed under the GNU Affero General Public License v3.
 
 * **Reused from Apotris (`../apotris`):**
-  * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, and Versus garbage queue/cancelling rules (`source/tetromino.cpp`, `source/blockEngine.cpp`, `include/blockEngine.hpp`).
+  * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, Versus garbage queue/cancelling rules, and heuristic CPU Bot evaluation (`source/tetromino.cpp`, `source/blockEngine.cpp`, `source/bot.cpp`, `include/blockEngine.hpp`).
   * 8×8 pixel font (`sprites/font/font.png`), glossy/classic block textures (`sprites/01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`), ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), playfield frame (`05frameTexture.png`), well grid (`03blockGrid.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
-* **Not reused from Apotris:** Third-party `.mod`/`.it` music and `.vgm`/`.wav` sound effects (incompatible with the NES 2A03 APU and lacking per-track licenses). Sound effects are replaced with an original lightweight NES 2A03 APU register SFX driver (`src/sfx.h`).
-* **Third-party library:** Vendored **NESLIB** (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` from Shiru / clbr fork, <https://github.com/clbr/neslib>) under the **zlib license** (minor modification in `neslib.sinc` / `crt0.s` to guard `FamiToneUpdate` behind `.ifdef USE_FAMITONE`).
+* **Audio (`src/sfx.h`):** Original lightweight NES 2A03 APU driver — Pulse 1 + Noise for SFX, Pulse 2 + Triangle for selectable chiptune BGM:
+  * **TYPE-A:** Classic Game Boy-inspired chiptune arrangement of *Korobeiniki* (1861 traditional folk tune, public domain).
+  * **TYPE-B:** Original upbeat NES/Game Boy-style arcade chiptune.
+  * **OFF:** Music disabled (SFX remain active).
+  *(Third-party Apotris `.mod`/`.it`/`.vgm`/`.wav` audio is not reused.)*
+* **Boot Splash:** Gallia Belgica Systems studio logo (`assets/gallia_belgica_systems.png`).
+* **Third-party library:** Vendored **NESLIB** (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` from Shiru / clbr fork, <https://github.com/clbr/neslib>) under the **zlib license**.
 
 See [PORTING.md](PORTING.md) for full technical porting details.
 
 ## Build & Run
 
-1. Enter the Nix development shell (provides `cc65`/`cl65`, Python 3 + Pillow, `fceux`, `mesen`):
+1. Enter the Nix development shell (`cc65`/`cl65`, Python 3 + Pillow, `fceux`, `mesen`):
    ```sh
    nix develop
    ```
@@ -50,11 +55,15 @@ See [PORTING.md](PORTING.md) for full technical porting details.
 
 In **Pause** or **Game Over**, press **START** to resume/rematch or **SELECT** to return to the title menu.
 
-## Gameplay Features
+## Game Modes
 
 * **1P Marathon:** Endless marathon starting at selectable Level 1–15 (scaling up to Apotris Level 19 / 20G), 3-piece NEXT queue, HOLD slot, full 6-digit score, lines, level, combo counter, and callouts (`DOUBLE`, `TRIPLE`, `QUAD!`, `T-SPIN`, `T-MINI`, `B2B!!`, `P.CLR!`).
-* **2P Local Versus:** Simultaneous side-by-side 10×20 boards for two NES controllers, per-player HOLD & NEXT previews, Apotris garbage queue with 60-frame grace timer, live red garbage meters, incoming garbage cancelling on line clear, and persistent match win counter (`P1` vs `P2`).
-* **Apotris Feel on NES:** Exact Apotris SRS 5-point wall kicks, 7-bag randomizer, 8.8 fixed-point Apotris gravity curve (no floats), 30-frame lock delay with 15 move-resets and lowest-row reset, 3-corner T-Spin Mini/Full detection, Perfect Clear bonus, Back-to-Back ×1.5, and flicker-free VBlank nametable updates + true 7-color OAM sprites.
+* **1P 40L Sprint:** Clear 40 lines as fast as possible with live `LEFT` counter and `MM:SS` timer.
+* **1P 2M Ultra:** 2-minute score attack (`02:00` countdown).
+* **1P Dig Mode:** Clear through 10 pre-filled messy garbage rows down to the floor.
+* **1P VS CPU Bot:** Side-by-side versus battle against an incremental 6502 Apotris-style heuristic CPU Bot (**EASY**, **MED**, or **HARD**) with full garbage queue, red garbage meters, and garbage cancelling.
+* **2P Local Versus:** Simultaneous side-by-side 10×20 boards for two NES controllers (also supports online play via RetroArch / Mesen Netplay).
+* **High Scores Screen (`HIGH SCORES`):** Tracks personal bests across Marathon (Score + Lines), 40L Sprint (Best Time), 2M Ultra (Best Score), Dig Mode (Best Time), and VS CPU Bot (Wins / Games), persisted to battery-backed SRAM (`$6000`) with `NEWBEST!` alerts and `SELECT+B` reset.
 
 ## License
 

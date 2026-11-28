@@ -99,7 +99,7 @@ RLE_BYTE		=TEMP+3
     .byte $4e,$45,$53,$1a
 	.byte <NES_PRG_BANKS
 	.byte <NES_CHR_BANKS
-	.byte <NES_MIRRORING|(<NES_MAPPER<<4)
+	.byte <NES_MIRRORING|$02|(<NES_MAPPER<<4) ; $02 = battery-backed SRAM ($6000-$7FFF) for high scores
 	.byte <NES_MAPPER&$f0
 	.res 8,0
 
