@@ -125,7 +125,9 @@ nmi:
 
 @skipNtsc:
 
+.ifdef USE_FAMITONE
 	jsr FamiToneUpdate
+.endif
 
 	pla
 	tay

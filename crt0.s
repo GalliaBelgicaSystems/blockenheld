@@ -215,6 +215,7 @@ detectNTSC:
 
 	jsr _ppu_off
 
+.ifdef USE_FAMITONE
 	ldx #<music_data
 	ldy #>music_data
 	lda <NTSC_MODE
@@ -224,6 +225,7 @@ detectNTSC:
 	ldx #<sounds_data
 	ldy #>sounds_data
 	jsr FamiToneSfxInit
+.endif
 .endif
 
 	lda #$fd
@@ -251,11 +253,8 @@ sounds_data:
 ;	.include "sounds.sinc"
 .endif
 
-.segment "SAMPLES"
-
-.if(FT_DPCM_ENABLE)
-	.incbin "music_dpcm.bin"
-.endif
+.segment "CHARS"
+	.incbin "assets/tiles.chr"
 
 .segment "VECTORS"
 

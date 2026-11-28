@@ -1,23 +1,27 @@
 CC      = cl65
-CFLAGS  = -C nes.cfg -t nes -Oisr -I .
+CFLAGS  = -C nes.cfg -t nes -O -I .
 OUT     = build/EverBlocksDuo.nes
+CHR     = assets/tiles.chr
 
 SRC = src/main.c crt0.s
 OBJ = src/main.o crt0.o
 
 all: $(OUT)
 
-%.o: %.c neslib.h
-	$(CC) -c $(CFLAGS) $< -o $@
+$(CHR): tools/convert_apotris_chr.py
+	python3 tools/convert_apotris_chr.py
 
-%.o: %.s *.sinc
-	$(CC) -c $(CFLAGS) $< -o $@
+src/main.o: src/main.c src/apotris_port.h src/sfx.h neslib.h
+	$(CC) -c $(CFLAGS) src/main.c -o $@
+
+crt0.o: crt0.s $(CHR) neslib.sinc display.sinc famitone2.sinc
+	$(CC) -c $(CFLAGS) crt0.s -o $@
 
 $(OUT): $(OBJ) nes.cfg
 	mkdir -p build
 	$(CC) -o $(OUT) $(CFLAGS) $(OBJ)
 
 clean:
-	rm -f $(OBJ) $(OUT)
-	rm -rf build
+	rm -f $(OBJ) $(OUT) build/*.map
+
 .PHONY: all clean

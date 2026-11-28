@@ -1,70 +1,62 @@
-# EverBlocks Duo — NES Homebrew Project (early source milestone)
+# EverBlocks Duo — Apotris NES Port
 
-**Target:** NES / Famicom-compatible emulators and hardware, with Evercade VS-R as a target to validate through EverSD.
-**Game:** single-player marathon + two-player local versus.
-**Controls:** D-pad move, A rotate, B hard drop, SELECT hold/swap, START pause.
-**Art:** original procedural block tiles and simple text; no third-party art/audio.
+**EverBlocks Duo** is a Nintendo Entertainment System (NES / Famicom) port of [**Apotris**](https://apotris.com) ([source](https://gitea.com/akouzoukos/apotris) by akouzoukos and contributors), adapted for 6502 / 2 KB RAM hardware with **Single-Player Marathon** and **Two-Player Local Versus** modes.
 
-## Important status
+* **Target:** NES / Famicom emulators (FCEUX, Mesen, RetroArch) and real hardware / Evercade VS-R via EverSD.
+* **Mapper:** NROM-256 (Mapper 0 — 32 KB PRG-ROM, 8 KB CHR-ROM, 40,976 bytes total) for universal compatibility.
+* **License:** **GNU AGPL v3** (switched from EUPL-1.2 to cleanly reuse Apotris's code, gameplay tables, font, and 8×8 sprite assets).
 
-This is an early NES source-code milestone, **not a compiled `.nes` ROM yet**. This environment does not have cc65/ca65/ld65 or the NESLIB library installed, so a valid ROM could not be built or tested here. Do not rename a source file to `.nes`; it will not work.
+## Attribution & Credits
 
-The project is structured for cc65 + NESLIB. It still needs compilation, emulator testing, and several gameplay/rendering refinements before release.
+This project is a derivative NES port based on **Apotris** (<https://apotris.com>, <https://gitea.com/akouzoukos/apotris>) by **akouzoukos** and the Apotris contributors, originally licensed under the GNU Affero General Public License v3.
 
-## Build prerequisites
+* **Reused from Apotris (`../apotris`):**
+  * Core block-stacking gameplay mechanics, piece shapes, SRS 5-point wall-kick tables, scoring/combo/attack tables, gravity curve, DAS/ARR/SFR tuning, lock-delay extended placement, T-spin 3-corner detection, Perfect Clear, and Versus garbage queue/cancelling rules (`source/tetromino.cpp`, `source/blockEngine.cpp`, `include/blockEngine.hpp`).
+  * 8×8 pixel font (`sprites/font/font.png`), glossy/classic block textures (`sprites/01blockTexture.png`, `07blockTexture2.png`, `09blockTexture3.png`, `13blockTexture4.png`, `17blockTexture5.png`, `27blockTexture9.png`, `classic/classic11.png`, `classic/classic12.png`), ghost overlays (`02blockShadow.png`, `15blockShadow3.png`), playfield frame (`05frameTexture.png`), well grid (`03blockGrid.png`), line-clear flash (`04blockClear.png`), and garbage meter (`08barTexture.png`), converted to NES 2bpp CHR-ROM via `tools/convert_apotris_chr.py`.
+* **Not reused from Apotris:** Third-party `.mod`/`.it` music and `.vgm`/`.wav` sound effects (incompatible with the NES 2A03 APU and lacking per-track licenses). Sound effects are replaced with an original lightweight NES 2A03 APU register SFX driver (`src/sfx.h`).
+* **Third-party library:** Vendored **NESLIB** (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` from Shiru / clbr fork, <https://github.com/clbr/neslib>) under the **zlib license** (minor modification in `neslib.sinc` / `crt0.s` to guard `FamiToneUpdate` behind `.ifdef USE_FAMITONE`).
 
-- Nix with flakes (`nix develop` provides everything below)
-- cc65 toolchain (`cc65`, `ca65`, `ld65`, `cl65`)
-- NESLIB (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s` — vendored here from https://github.com/clbr/neslib)
-- A NES emulator such as Mesen or FCEUX for testing
+See [PORTING.md](PORTING.md) for full technical porting details.
 
-NESLIB upstream: https://github.com/clbr/neslib
-cc65 upstream: https://github.com/cc65/cc65
+## Build & Run
 
-## Build
+1. Enter the Nix development shell (provides `cc65`/`cl65`, Python 3 + Pillow, `fceux`, `mesen`):
+   ```sh
+   nix develop
+   ```
+2. Build the CHR-ROM and `.nes` ROM:
+   ```sh
+   make
+   ```
+   Output: `build/EverBlocksDuo.nes` (NROM-256, Mapper 0).
+3. Play in an emulator:
+   ```sh
+   fceux build/EverBlocksDuo.nes
+   # or
+   mesen build/EverBlocksDuo.nes
+   ```
 
-1. Enter the dev shell: `nix develop` (copied from `kaartenheld/flake.nix`, adapted from GBDK/RGBDS to cc65 + Mesen/FCEUX).
-2. Run `make`.
-3. The output is `build/EverBlocksDuo.nes` (CNROM, mapper 3 — see `nes.cfg`).
+## Controls (Player 1 = Controller 1, Player 2 = Controller 2)
 
-`nes.cfg`, `crt0.s`, `neslib.h`, `neslib.sinc`, `display.sinc` follow the `cnrom` sample at https://github.com/clbr/nes.
+| Action | Button |
+|---|---|
+| Move Left / Right | D-pad Left / Right (Apotris DAS=8, ARR=2) |
+| Soft Drop (+1 pt/row) | D-pad Down (Apotris SFR=2) |
+| Hard Drop (+2 pts/row) | D-pad Up |
+| Rotate Clockwise (SRS) | A |
+| Rotate Counter-Clockwise (SRS) | B |
+| Hold / Swap Piece | SELECT |
+| Pause / Start / Confirm | START |
 
-## Controls
+In **Pause** or **Game Over**, press **START** to resume/rematch or **SELECT** to return to the title menu.
 
-| Action | Player 1 | Player 2 |
-|---|---|---|
-| Move | D-pad | D-pad |
-| Rotate clockwise | A | A |
-| Hard drop | B | B |
-| Hold / swap | SELECT | SELECT |
-| Pause | START | START |
+## Gameplay Features
 
-The VS-R uses two Evercade controllers, but the actual VS-R + EverSD + NES emulator controller mapping must be checked on hardware. NES ROMs see standard NES controller ports; EverSD/RetroArch is responsible for mapping the two physical controllers to those ports.
-
-## Game rules
-
-- Solo: endless marathon, increasing speed, SELECT holds one tetromino.
-- Versus: two simultaneous boards; clearing 2/3/4 lines sends 1/2/4 garbage rows to the opponent.
-- Seven tetrominoes: I, O, T, S, Z, J, L.
-- One hold per active piece; hold becomes available again after locking.
-
-## Known prototype limitations / next work
-
-- Needs a full compile-and-test pass. This is intentionally an early prototype.
-- The initial rendering is deliberately simple; improve title/menu, board borders, HUD and hold/next boxes.
-- Add a proper NES randomizer (seeded 7-bag), scoring/high scores, line-clear animation and sound.
-- Improve rotation to full SRS-style wall kicks and add lock delay.
-- Fix pause/resume to remember whether solo or versus was active.
-- Validate simultaneous two-controller input on Mesen/FCEUX and then on VS-R.
-- Verify NESLIB and cc65 memory/linker configuration, then generate a distributable ROM.
+* **1P Marathon:** Endless marathon starting at selectable Level 1–15 (scaling up to Apotris Level 19 / 20G), 3-piece NEXT queue, HOLD slot, full 6-digit score, lines, level, combo counter, and callouts (`DOUBLE`, `TRIPLE`, `QUAD!`, `T-SPIN`, `T-MINI`, `B2B!!`, `P.CLR!`).
+* **2P Local Versus:** Simultaneous side-by-side 10×20 boards for two NES controllers, per-player HOLD & NEXT previews, Apotris garbage queue with 60-frame grace timer, live red garbage meters, incoming garbage cancelling on line clear, and persistent match win counter (`P1` vs `P2`).
+* **Apotris Feel on NES:** Exact Apotris SRS 5-point wall kicks, 7-bag randomizer, 8.8 fixed-point Apotris gravity curve (no floats), 30-frame lock delay with 15 move-resets and lowest-row reset, 3-corner T-Spin Mini/Full detection, Perfect Clear bonus, Back-to-Back ×1.5, and flicker-free VBlank nametable updates + true 7-color OAM sprites.
 
 ## License
 
-This project is **split-licensed** (same model as `kaartenheld`):
-
-- **Code** (`src/`, `tools/`, build scripts, `crt0.s` glue, `nes.cfg`) is released under the [European Union Public Licence v. 1.2](LICENSE) (EUPL-1.2). You may use, modify, and redistribute it — including commercially — provided that derivative source stays under the EUPL (or a compatible licence listed in its Appendix) and attribution notices are kept.
-- **Assets** (original procedural block tiles, generated CHR, artwork, music, docs images) are **not** covered by the EUPL and remain under **CC BY 4.0** (attribution required). There are currently no bundled third-party graphics, fonts, or sounds.
-
-NESLIB itself (`neslib.h`, `neslib.sinc`, `display.sinc`, `crt0.s`) is a third-party library under its own terms (zlib licence, Shiru / clbr fork) — see upstream https://github.com/clbr/neslib.
-
-This is a plain-language summary, not legal advice; the licence texts are authoritative.
+This project is licensed under the **GNU Affero General Public License v3.0** — see [LICENSE](LICENSE).
+Vendored NESLIB files remain under the zlib license.

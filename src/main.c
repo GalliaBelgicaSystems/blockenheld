@@ -1,312 +1,1365 @@
+/*
+ * EverBlocks Duo — NES port of Apotris (1P Marathon + 2P Local Versus)
+ *
+ * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
+ * by akouzoukos and contributors.
+ * Code & Apotris-derived CHR assets: GNU AGPL v3 (see ../LICENSE).
+ * Vendored NESLIB (neslib.h / neslib.sinc / display.sinc / crt0.s): zlib.
+ *
+ * Controls (Player 1 = Pad 1, Player 2 = Pad 2):
+ *   Left / Right : Move (Apotris DAS=8, ARR=2)
+ *   Down         : Soft Drop (Apotris SFR=2, +1 pt/row)
+ *   Up           : Hard Drop (+2 pts/row)
+ *   A            : Rotate Clockwise (SRS 5-point wall kicks)
+ *   B            : Rotate Counter-Clockwise (SRS 5-point wall kicks)
+ *   SELECT       : Hold / Swap tetromino
+ *   START        : Pause / Confirm
+ */
+
 #include <neslib.h>
 #include <stdint.h>
 #include <string.h>
-
-/*
- * EverBlocks Duo — NES homebrew source prototype
- * Code: Licensed under the EUPL-1.2 (see ../LICENSE).
- * Assets (tiles/art): CC BY 4.0.
- *
- * Controller:
- *   D-pad = move, A = rotate, B = hard drop
- *   SELECT = hold/swap, START = pause
- *
- * P1 uses pad 0. P2 uses pad 1.
- */
+#include "apotris_port.h"
+#include "sfx.h"
 
 #define W 10
 #define H 20
-#define EMPTY 0
+#define GRID_SIZE 200
+#define EMPTY   0
 #define GARBAGE 8
-#define MODE_MENU 0
-#define MODE_SOLO 1
-#define MODE_VERSUS 2
-#define MODE_PAUSE 3
+
+#define MODE_MENU     0
+#define MODE_SOLO     1
+#define MODE_VERSUS   2
+#define MODE_PAUSE    3
 #define MODE_GAMEOVER 4
 
-#define BTN_A      PAD_A
-#define BTN_B      PAD_B
-#define BTN_SELECT PAD_SELECT
-#define BTN_START  PAD_START
-#define BTN_UP     PAD_UP
-#define BTN_DOWN   PAD_DOWN
-#define BTN_LEFT   PAD_LEFT
-#define BTN_RIGHT  PAD_RIGHT
+#define CALLOUT_NONE    0
+#define CALLOUT_DOUBLE  1
+#define CALLOUT_TRIPLE  2
+#define CALLOUT_QUAD    3
+#define CALLOUT_TSPIN   4
+#define CALLOUT_TS_MINI 5
+#define CALLOUT_B2B     6
+#define CALLOUT_PC      7
 
-typedef struct {
-    unsigned char grid[H][W];
-    signed char x, y;
-    unsigned char type, rot, next, held;
-    unsigned char can_hold;
-    unsigned char level, lines;
-    unsigned int score;
-    unsigned char over;
-    unsigned char fall_tick;
-    unsigned char lock_tick;
-    unsigned char bag[7], bag_pos;
-} Player;
+/* Well origins in nametable tiles (interior 10x20 area) */
+#define SOLO_X   11
+#define SOLO_Y    5
+#define VS_P1_X   2
+#define VS_P2_X  20
+#define VS_Y      6
 
-#pragma bss-name (push,"ZEROPAGE")
-#pragma data-name (push,"ZEROPAGE")
-unsigned char oam_off;
-#pragma data-name(pop)
-#pragma bss-name (pop)
+#define GARB_SLOTS   4
+#define VRAM_BUF_MAX 160
 
-static Player p1, p2;
-static unsigned char mode = MODE_MENU;
-static unsigned char menu_choice = 0;
-static unsigned char pad1, pad2, old1, old2;
-static unsigned char frame_count;
-static unsigned char winner;
-static unsigned char dirty;
-
-/* Seven tetrominoes: I O T S Z J L. Coordinates are normalized per rotation. */
-static const unsigned char shapes[7][4][4][2] = {
-    {{{0,1},{1,1},{2,1},{3,1}},{{2,0},{2,1},{2,2},{2,3}},{{0,2},{1,2},{2,2},{3,2}},{{1,0},{1,1},{1,2},{1,3}}},
-    {{{1,0},{2,0},{1,1},{2,1}},{{1,0},{2,0},{1,1},{2,1}},{{1,0},{2,0},{1,1},{2,1}},{{1,0},{2,0},{1,1},{2,1}}},
-    {{{1,0},{0,1},{1,1},{2,1}},{{1,0},{1,1},{2,1},{1,2}},{{0,1},{1,1},{2,1},{1,2}},{{1,0},{0,1},{1,1},{1,2}}},
-    {{{1,0},{2,0},{0,1},{1,1}},{{1,0},{1,1},{2,1},{2,2}},{{1,1},{2,1},{0,2},{1,2}},{{0,0},{0,1},{1,1},{1,2}}},
-    {{{0,0},{1,0},{1,1},{2,1}},{{2,0},{1,1},{2,1},{1,2}},{{0,1},{1,1},{1,2},{2,2}},{{1,0},{0,1},{1,1},{0,2}}},
-    {{{0,0},{0,1},{1,1},{2,1}},{{1,0},{2,0},{1,1},{1,2}},{{0,1},{1,1},{2,1},{2,2}},{{1,0},{1,1},{0,2},{1,2}}},
-    {{{2,0},{0,1},{1,1},{2,1}},{{1,0},{1,1},{1,2},{2,2}},{{0,1},{1,1},{2,1},{0,2}},{{0,0},{1,0},{1,1},{1,2}}}
+/* Row offset lookup table (avoids 6502 runtime multiplication y * 10) */
+static const unsigned char row_off[H] = {
+    0, 10, 20, 30, 40, 50, 60, 70, 80, 90,
+    100, 110, 120, 130, 140, 150, 160, 170, 180, 190
 };
 
-static unsigned char rnd(unsigned char n) {
-    frame_count = (unsigned char)(frame_count * 33u + 17u);
-    return (unsigned char)(frame_count % n);
+typedef struct {
+    unsigned char grid[GRID_SIZE];
+    signed char x, y, lowest_y, ghost_y;
+    unsigned char type, rot, held, can_hold;
+    unsigned char bag[14];
+    unsigned char bag_count;
+    unsigned char level;
+    unsigned int lines;
+    unsigned long score;
+    unsigned int grav_acc;
+    unsigned char lock_timer;
+    unsigned char lock_moves;
+    signed char das_dir;
+    unsigned char das_timer;
+    unsigned char arr_timer;
+    unsigned char sdf_timer;
+    signed char combo;
+    unsigned char b2b;
+    unsigned char last_rot;
+    unsigned char last_kick;
+    unsigned char over;
+    unsigned char clear_timer;
+    unsigned char clear_rows[4];
+    unsigned char clear_cnt;
+    unsigned char garb_amt[GARB_SLOTS];
+    unsigned char garb_tmr[GARB_SLOTS];
+    unsigned char garb_total;
+    unsigned char dirty_row[H];
+    unsigned char dirty_hud;
+    unsigned char dirty_garb;
+    unsigned char callout_id;
+    unsigned char callout_tmr;
+} Player;
+
+#pragma bss-name(push, "ZEROPAGE")
+#pragma data-name(push, "ZEROPAGE")
+unsigned char oam_off;
+static unsigned char oam_id;
+static unsigned char zp_i, zp_j, zp_sx, zp_sy, zp_tile, zp_pal;
+static signed char zp_px[4], zp_py[4];
+static const unsigned char *zp_sh;
+static unsigned char *zp_grid;
+#pragma data-name(pop)
+#pragma bss-name(pop)
+
+static Player p1, p2;
+static unsigned char vram_buf[VRAM_BUF_MAX];
+static unsigned char vram_len;
+static unsigned char attr_buf[64];
+
+static unsigned char mode = MODE_MENU;
+static unsigned char prev_mode = MODE_SOLO;
+static unsigned char menu_choice = 0; /* 0=Solo, 1=Versus, 2=Start Level */
+static unsigned char start_level = 1;
+static unsigned char pad1, pad2, old1, old2;
+static unsigned char frame_cnt;
+static unsigned char winner;
+static unsigned char wins1, wins2;
+static unsigned char menu_dirty;
+
+/* 16-bit xorshift PRNG with Apotris-style input entropy mixing */
+static unsigned int rng_state = 0xACE1u;
+
+/* Background Palettes
+ * BG Pal 0: Text & Apotris Cyan Frame (Black, DkGray shadow, Cyan, White)
+ * BG Pal 1: Locked Playfield Blocks   (Black, DkBlue grid, SkyBlue, White)
+ * BG Pal 2: Garbage Meter & Danger    (Black, DkRed, BrightRed, Orange)
+ * BG Pal 3: Accent Headers & Callouts (Black, DkGreen, Green, Yellow)
+ */
+static const unsigned char palette_bg[16] = {
+    0x0F, 0x00, 0x1C, 0x30,
+    0x0F, 0x01, 0x21, 0x30,
+    0x0F, 0x06, 0x16, 0x27,
+    0x0F, 0x0A, 0x2A, 0x38
+};
+
+/* Sprite Palettes (all 7 Apotris piece colors + Gray Ghost):
+ * Pal 0: Blue(J), Cyan(I), White
+ * Pal 1: DkOrg, Orange(L), Yellow(O)
+ * Pal 2: Purple(T), Green(S), White
+ * Pal 3: Gray(Ghost), Red(Z), White
+ */
+static const unsigned char palette_spr[16] = {
+    0x0F, 0x11, 0x2C, 0x30,
+    0x0F, 0x17, 0x27, 0x38,
+    0x0F, 0x14, 0x2A, 0x30,
+    0x0F, 0x10, 0x16, 0x30
+};
+
+static const char callout_str[8][7] = {
+    "      ",
+    "DOUBLE",
+    "TRIPLE",
+    "QUAD! ",
+    "T-SPIN",
+    "T-MINI",
+    "B2B!! ",
+    "P.CLR!"
+};
+
+/* ---------- Nametable & Attribute Helpers ---------- */
+
+static unsigned int nt_addr(unsigned char x, unsigned char y) {
+    return (unsigned int)NAMETABLE_A | (((unsigned int)y) << 5) | (unsigned int)x;
 }
-static void shuffle_bag(Player *p) {
-    unsigned char i, j, t;
-    for (i=0;i<7;i++) p->bag[i]=i;
-    for (i=6;i>0;i--) {
-        j=rnd(i+1); t=p->bag[i]; p->bag[i]=p->bag[j]; p->bag[j]=t;
+
+static void attr_clear(unsigned char pal) {
+    unsigned char v = (unsigned char)(pal | (pal << 2) | (pal << 4) | (pal << 6));
+    memset(attr_buf, v, 64);
+}
+
+static void attr_set_quad(unsigned char tx, unsigned char ty, unsigned char pal) {
+    unsigned char qx = (unsigned char)(tx >> 1);
+    unsigned char qy = (unsigned char)(ty >> 1);
+    unsigned char idx = (unsigned char)(((qy >> 1) << 3) | (qx >> 1));
+    unsigned char sh = (unsigned char)(((qy & 1) << 2) | ((qx & 1) << 1));
+    unsigned char mask = (unsigned char)(~(3u << sh));
+    if (idx < 64) {
+        attr_buf[idx] = (unsigned char)((attr_buf[idx] & mask) | ((pal & 3u) << sh));
     }
-    p->bag_pos=0;
 }
-static unsigned char next_type(Player *p) {
-    if (p->bag_pos>=7) shuffle_bag(p);
-    return p->bag[p->bag_pos++];
+
+static void attr_rect(unsigned char x, unsigned char y, unsigned char w, unsigned char h, unsigned char pal) {
+    unsigned char tx, ty;
+    for (ty = y; ty < (unsigned char)(y + h); ty += 2) {
+        for (tx = x; tx < (unsigned char)(x + w); tx += 2) {
+            attr_set_quad(tx, ty, pal);
+        }
+    }
 }
-static unsigned char collision(Player *p, signed char x, signed char y, unsigned char rot) {
-    unsigned char i, cx, cy;
-    for (i=0;i<4;i++) {
-        cx=shapes[p->type][rot][i][0]; cy=shapes[p->type][rot][i][1];
-        if ((signed char)(x+cx)<0 || x+cx>=W || y+cy>=H) return 1;
-        if ((signed char)(y+cy)>=0 && p->grid[(unsigned char)(y+cy)][(unsigned char)(x+cx)]) return 1;
+
+static void attr_flush_off(void) {
+    vram_adr(0x23C0);
+    vram_write(attr_buf, 64);
+}
+
+static void put_off(unsigned char x, unsigned char y, unsigned char tile) {
+    vram_adr(nt_addr(x, y));
+    vram_put(tile);
+}
+
+static void text_off(unsigned char x, unsigned char y, const char *s) {
+    vram_adr(nt_addr(x, y));
+    while (*s) vram_put((unsigned char)*s++);
+}
+
+/* ---------- VBlank VRAM Buffer Helpers (Flicker-Free) ---------- */
+
+static void vbuf_reset(void) {
+    vram_len = 0;
+    vram_buf[0] = NT_UPD_EOF;
+}
+
+static void vbuf_commit(void) {
+    vram_buf[vram_len] = NT_UPD_EOF;
+    set_vram_update(vram_buf);
+}
+
+static unsigned char vbuf_horz(unsigned char x, unsigned char y, const unsigned char *data, unsigned char len) {
+    unsigned int adr;
+    unsigned char i;
+    if ((unsigned int)vram_len + 3u + (unsigned int)len >= (VRAM_BUF_MAX - 1)) return 0;
+    adr = nt_addr(x, y);
+    vram_buf[vram_len++] = (unsigned char)(MSB(adr) | NT_UPD_HORZ);
+    vram_buf[vram_len++] = (unsigned char)LSB(adr);
+    vram_buf[vram_len++] = len;
+    for (i = 0; i < len; i++) {
+        vram_buf[vram_len++] = data[i];
+    }
+    return 1;
+}
+
+static unsigned char vbuf_str(unsigned char x, unsigned char y, const char *s, unsigned char len) {
+    return vbuf_horz(x, y, (const unsigned char *)s, len);
+}
+
+static unsigned char vbuf_vert(unsigned char x, unsigned char y, const unsigned char *data, unsigned char len) {
+    unsigned int adr;
+    unsigned char i;
+    if ((unsigned int)vram_len + 3u + (unsigned int)len >= (VRAM_BUF_MAX - 1)) return 0;
+    adr = nt_addr(x, y);
+    vram_buf[vram_len++] = (unsigned char)(MSB(adr) | NT_UPD_VERT);
+    vram_buf[vram_len++] = (unsigned char)LSB(adr);
+    vram_buf[vram_len++] = len;
+    for (i = 0; i < len; i++) {
+        vram_buf[vram_len++] = data[i];
+    }
+    return 1;
+}
+
+static void mark_row_dirty(Player *p, unsigned char r) {
+    if (r < H) p->dirty_row[r] = 1;
+}
+
+static void mark_all_rows_dirty(Player *p) {
+    memset(p->dirty_row, 1, H);
+}
+
+static void fmt_u32(unsigned long val, char *out, unsigned char digits) {
+    unsigned char i;
+    for (i = digits; i > 0; i--) {
+        out[i - 1] = (char)('0' + (unsigned char)(val % 10ul));
+        val /= 10ul;
+    }
+}
+
+static void fmt_u16(unsigned int val, char *out, unsigned char digits) {
+    unsigned char i;
+    for (i = digits; i > 0; i--) {
+        out[i - 1] = (char)('0' + (unsigned char)(val % 10u));
+        val /= 10u;
+    }
+}
+
+/* ---------- PRNG & 7-Bag Queue (Apotris BAG_7) ---------- */
+
+static void seed_entropy(unsigned char input) {
+    rng_state ^= ((unsigned int)input << 8) ^ (unsigned int)frame_cnt ^ 0x5A3Cu;
+    if (rng_state == 0) rng_state = 0xACE1u;
+}
+
+static unsigned char rnd8(unsigned char n) {
+    unsigned int x = rng_state;
+    if (x == 0) x = 0xACE1u;
+    x ^= x << 7;
+    x ^= x >> 9;
+    x ^= x << 8;
+    rng_state = x;
+    return (unsigned char)(((unsigned int)(x & 0xFFu) * (unsigned int)n) >> 8);
+}
+
+static void append_bag(Player *p) {
+    unsigned char tmp[7];
+    unsigned char i, j, t;
+    for (i = 0; i < 7; i++) tmp[i] = i;
+    for (i = 6; i > 0; i--) {
+        j = rnd8((unsigned char)(i + 1));
+        t = tmp[i]; tmp[i] = tmp[j]; tmp[j] = t;
+    }
+    for (i = 0; i < 7; i++) {
+        p->bag[p->bag_count++] = tmp[i];
+    }
+}
+
+static unsigned char pop_next_piece(Player *p) {
+    unsigned char res, i;
+    if (p->bag_count <= 7) append_bag(p);
+    res = p->bag[0];
+    p->bag_count--;
+    for (i = 0; i < p->bag_count; i++) {
+        p->bag[i] = p->bag[i + 1];
+    }
+    if (p->bag_count <= 7) append_bag(p);
+    return res;
+}
+
+/* ---------- Fast 6502 Collision & Ghost Cache ---------- */
+
+static unsigned char collision(Player *p, signed char px, signed char py, unsigned char rot) {
+    zp_sh = &shapes[p->type][rot][0][0];
+    zp_grid = p->grid;
+    for (zp_i = 0; zp_i < 8; zp_i += 2) {
+        signed char cx = (signed char)(px + (signed char)zp_sh[zp_i]);
+        signed char cy = (signed char)(py + (signed char)zp_sh[zp_i + 1]);
+        if (cx < 0 || cx >= W || cy >= H) return 1;
+        if (cy >= 0 && zp_grid[row_off[(unsigned char)cy] + (unsigned char)cx] != EMPTY) return 1;
     }
     return 0;
 }
-static void spawn(Player *p) {
-    p->type=p->next; p->next=next_type(p); p->rot=0; p->x=3; p->y=-1;
-    p->can_hold=1; p->lock_tick=0;
-    if (collision(p,p->x,p->y,p->rot)) p->over=1;
+
+static void update_ghost(Player *p) {
+    signed char gy = p->y;
+    while (!collision(p, p->x, (signed char)(gy + 1), p->rot)) gy++;
+    p->ghost_y = gy;
 }
-static void init_player(Player *p) {
-    memset(p,0,sizeof(Player));
-    p->level=1; p->held=255;
-    shuffle_bag(p);
-    p->next=next_type(p);
-    spawn(p);
-}
-static void shift_piece(Player *p, signed char dx) {
-    if (!collision(p,p->x+dx,p->y,p->rot)) p->x+=dx;
-}
-static void rotate_piece(Player *p) {
-    unsigned char nr=(p->rot+1)&3;
-    /* Small, deterministic wall-kick set: center, left, right. */
-    if (!collision(p,p->x,p->y,nr)) p->rot=nr;
-    else if (!collision(p,p->x-1,p->y,nr)) { p->x--; p->rot=nr; }
-    else if (!collision(p,p->x+1,p->y,nr)) { p->x++; p->rot=nr; }
-}
-static void hold_piece(Player *p) {
-    unsigned char t;
-    if (!p->can_hold) return;
-    if (p->held==255) { p->held=p->type; spawn(p); }
-    else { t=p->type; p->type=p->held; p->held=t; p->rot=0; p->x=3; p->y=-1; }
-    p->can_hold=0;
-}
-static void add_garbage(Player *p) {
-    unsigned char y,x,hole;
-    hole=rnd(W);
-    for (y=0;y<H-1;y++) for (x=0;x<W;x++) p->grid[y][x]=p->grid[y+1][x];
-    for (x=0;x<W;x++) p->grid[H-1][x]=(x==hole)?EMPTY:GARBAGE;
-    if (collision(p,p->x,p->y,p->rot)) p->over=1;
-}
-static void lock_piece(Player *p, unsigned char player_no) {
-    unsigned char i,x,y,cleared=0,yy;
-    for (i=0;i<4;i++) {
-        x=(unsigned char)(p->x+shapes[p->type][p->rot][i][0]);
-        y=(unsigned char)(p->y+shapes[p->type][p->rot][i][1]);
-        if ((signed char)y<0) { p->over=1; return; }
-        p->grid[y][x]=p->type+1;
-    }
-    yy=H-1;
-    while (1) {
-        unsigned char full=1;
-        for (x=0;x<W;x++) if (!p->grid[yy][x]) full=0;
-        if (full) {
-            for (y=yy;y>0;y--) for (x=0;x<W;x++) p->grid[y][x]=p->grid[y-1][x];
-            for (x=0;x<W;x++) p->grid[0][x]=0;
-            cleared++;
+
+/* ---------- Core Apotris Block Engine ---------- */
+
+static void spawn_piece(Player *p) {
+    p->type = pop_next_piece(p);
+    p->rot = 0;
+    p->x = 3;
+    p->y = (p->type == PIECE_I) ? -1 : 0;
+    p->lowest_y = p->y;
+    p->grav_acc = 0;
+    p->lock_timer = 0;
+    p->lock_moves = APO_LOCK_MOVES;
+    p->can_hold = 1;
+    p->last_rot = 0;
+    p->last_kick = 0;
+    p->dirty_hud = 1;
+    if (collision(p, p->x, p->y, p->rot)) {
+        if (!collision(p, p->x, (signed char)(p->y - 1), p->rot)) {
+            p->y--;
         } else {
-            if (yy==0) break;
-            yy--;
+            p->over = 1;
+            return;
         }
     }
-    if (cleared) {
-        static const unsigned int points[5]={0,100,300,500,800};
-        p->score+=(unsigned int)points[cleared]*p->level;
-        p->lines+=cleared;
-        p->level=1+(p->lines/10);
-        if (mode==MODE_VERSUS && cleared>=2) {
-            Player *other=(player_no==1)?&p2:&p1;
-            unsigned char attack=(cleared==2)?1:((cleared==3)?2:4);
-            while (attack--) add_garbage(other);
-        }
-    }
-    spawn(p);
+    update_ghost(p);
 }
-static void hard_drop(Player *p, unsigned char player_no) {
-    while (!collision(p,p->x,p->y+1,p->rot)) p->y++;
-    lock_piece(p,player_no);
+
+static void init_player(Player *p, unsigned char lvl) {
+    memset(p, 0, sizeof(Player));
+    p->level = lvl;
+    p->held = 255;
+    p->combo = -1;
+    append_bag(p);
+    append_bag(p);
+    spawn_piece(p);
+    mark_all_rows_dirty(p);
+    p->dirty_hud = 1;
+    p->dirty_garb = 1;
 }
-static void update_player(Player *p, unsigned char pad, unsigned char old, unsigned char player_no) {
-    unsigned char pressed=(unsigned char)(pad & (unsigned char)~old);
-    if (pressed & BTN_LEFT) shift_piece(p,-1);
-    if (pressed & BTN_RIGHT) shift_piece(p,1);
-    if (pressed & BTN_A) rotate_piece(p);
-    if (pressed & BTN_SELECT) hold_piece(p);
-    if (pressed & BTN_B) { hard_drop(p,player_no); return; }
-    if (pad & BTN_DOWN) {
-        if (!collision(p,p->x,p->y+1,p->rot)) { p->y++; p->score++; }
-        else if (++p->lock_tick>8) lock_piece(p,player_no);
-    } else {
-        p->fall_tick++;
-        if (p->fall_tick >= (unsigned char)(30-(p->level>25?25:p->level))) {
-            p->fall_tick=0;
-            if (!collision(p,p->x,p->y+1,p->rot)) { p->y++; p->lock_tick=0; }
-            else if (++p->lock_tick>8) lock_piece(p,player_no);
+
+static void on_ground_move(Player *p) {
+    if (p->y == p->ghost_y) {
+        if (p->lock_moves > 0) {
+            p->lock_moves--;
+            p->lock_timer = 0;
         }
     }
 }
 
-/* Rendering: CHR tile 0 is blank; 0x80..0x87 are block colours. */
-static void put(unsigned char x,unsigned char y,unsigned char tile) {
-    vram_adr(NTADR_A(x,y)); vram_put(tile);
+static unsigned char try_shift(Player *p, signed char dx) {
+    if (!collision(p, (signed char)(p->x + dx), p->y, p->rot)) {
+        p->x = (signed char)(p->x + dx);
+        p->last_rot = 0;
+        update_ghost(p);
+        on_ground_move(p);
+        sfx_trigger(SFX_MOVE);
+        return 1;
+    }
+    return 0;
 }
-static void text(unsigned char x,unsigned char y,const char *s) {
-    vram_adr(NTADR_A(x,y));
-    while (*s) vram_put((unsigned char)*s++);
-}
-static void draw_piece(unsigned char bx,unsigned char by,unsigned char type,unsigned char rot,unsigned char tile) {
+
+/* Apotris SRS rotation with exact 5-point wall kicks (y+ = down) */
+static unsigned char try_rotate(Player *p, unsigned char cw) {
+    unsigned char nr = cw ? (unsigned char)((p->rot + 1) & 3)
+                          : (unsigned char)((p->rot + 3) & 3);
+    unsigned char rot = p->rot & 3;
     unsigned char i;
-    for (i=0;i<4;i++) put(bx+shapes[type][rot][i][0],by+shapes[type][rot][i][1],tile);
-}
-static void draw_board(Player *p,unsigned char left,unsigned char top) {
-    unsigned char x,y,t;
-    for (y=0;y<H;y++) for (x=0;x<W;x++) {
-        t=p->grid[y][x];
-        put(left+x,top+y,t?((t==GARBAGE)?0x87:(unsigned char)(0x80+t-1)):0);
+    signed char dx, dy;
+
+    if (p->type == PIECE_O) {
+        p->rot = nr;
+        p->last_rot = 1;
+        sfx_trigger(SFX_ROTATE);
+        return 1;
     }
-    /* Active piece and landing ghost are rendered as block tiles. */
-    if (!p->over) {
-        signed char gy=p->y;
-        while (!collision(p,p->x,gy+1,p->rot)) gy++;
-        for (x=0;x<4;x++) {
-            signed char px=p->x+shapes[p->type][p->rot][x][0];
-            signed char py=gy+shapes[p->type][p->rot][x][1];
-            if (py>=0) put(left+px,top+py,0x87);
+
+    for (i = 0; i < 5; i++) {
+        if (p->type == PIECE_I) {
+            dx = cw ? srs_kicks_cw_I[rot][i][0] : srs_kicks_ccw_I[rot][i][0];
+            dy = cw ? srs_kicks_cw_I[rot][i][1] : srs_kicks_ccw_I[rot][i][1];
+        } else {
+            dx = cw ? srs_kicks_cw[rot][i][0] : srs_kicks_ccw[rot][i][0];
+            dy = cw ? srs_kicks_cw[rot][i][1] : srs_kicks_ccw[rot][i][1];
         }
-        draw_piece(left+p->x,top+p->y,p->type,p->rot,(unsigned char)(0x80+p->type));
+        if (!collision(p, (signed char)(p->x + dx), (signed char)(p->y + dy), nr)) {
+            p->x = (signed char)(p->x + dx);
+            p->y = (signed char)(p->y + dy);
+            p->rot = nr;
+            p->last_rot = 1;
+            p->last_kick = i;
+            if (p->y > p->lowest_y) {
+                p->lowest_y = p->y;
+                p->lock_moves = APO_LOCK_MOVES;
+            }
+            update_ghost(p);
+            on_ground_move(p);
+            sfx_trigger(SFX_ROTATE);
+            return 1;
+        }
     }
-}
-static void draw_stats(Player *p,unsigned char x,unsigned char y) {
-    /* compact fixed-width numeric fields */
-    put(x,y,0); text(x,y,"SCORE");
-    put(x,y+1,0); text(x,y+1,"LINES");
-    put(x,y+2,0); text(x,y+2,"LEVEL");
-}
-static void draw_menu(void) {
-    ppu_off(); vram_adr(NTADR_A(8,4)); vram_write("EVERBLOCKS DUO",14);
-    text(10,10,menu_choice==0?"> 1 PLAYER":"  1 PLAYER");
-    text(10,12,menu_choice==1?"> 2 PLAYER":"  2 PLAYER");
-    text(10,14,"> SELECT: CHOOSE");
-    text(7,20,"A: ROTATE  B: DROP");
-    text(7,22,"SELECT: HOLD");
-    ppu_on_all();
-}
-static void draw_game(void) {
-    ppu_off();
-    vram_adr(NTADR_A(0,0)); vram_fill(0,32*30);
-    if (mode==MODE_SOLO) {
-        text(12,1,"EVERBLOCKS");
-        text(4,4,"HOLD"); text(24,4,"NEXT");
-        draw_board(&p1,11,5);
-        if (p1.held!=255) draw_piece(5,6,p1.held,0,(unsigned char)(0x80+p1.held));
-        draw_piece(24,6,p1.next,0,(unsigned char)(0x80+p1.next));
-        text(4,14,"SCORE"); text(4,16,"LINES"); text(4,18,"LEVEL");
-    } else {
-        text(12,1,"VERSUS");
-        text(2,3,"P1"); text(19,3,"P2");
-        draw_board(&p1,2,5); draw_board(&p2,19,5);
-    }
-    ppu_on_all();
-}
-static void begin_game(unsigned char versus) {
-    init_player(&p1); init_player(&p2);
-    mode=versus?MODE_VERSUS:MODE_SOLO;
-    draw_game();
+    return 0;
 }
 
-static const unsigned char palette_bg[]={0x0f,0x01,0x11,0x21, 0x0f,0x06,0x16,0x26, 0x0f,0x09,0x19,0x29, 0x0f,0x0c,0x1c,0x2c};
-static const unsigned char palette_spr[]={0x0f,0x01,0x11,0x21, 0x0f,0x06,0x16,0x26, 0x0f,0x09,0x19,0x29, 0x0f,0x0c,0x1c,0x2c};
+static void hold_piece(Player *p) {
+    unsigned char tmp;
+    if (!p->can_hold) return;
+    if (p->held == 255) {
+        p->held = p->type;
+        spawn_piece(p);
+    } else {
+        tmp = p->type;
+        p->type = p->held;
+        p->held = tmp;
+        p->rot = 0;
+        p->x = 3;
+        p->y = (p->type == PIECE_I) ? -1 : 0;
+        p->lowest_y = p->y;
+        p->grav_acc = 0;
+        p->lock_timer = 0;
+        p->lock_moves = APO_LOCK_MOVES;
+        p->last_rot = 0;
+        p->last_kick = 0;
+        update_ghost(p);
+    }
+    p->can_hold = 0;
+    p->dirty_hud = 1;
+    sfx_trigger(SFX_HOLD);
+}
+
+/* Apotris 3-corner T-Spin detection: returns 0=none, 1=mini, 2=full */
+static unsigned char check_tspin(Player *p) {
+    static const signed char corners[4][2] = {{0,0}, {2,0}, {2,2}, {0,2}};
+    unsigned char occ = 0;
+    unsigned char front = 0;
+    unsigned char i;
+    signed char cx, cy;
+
+    if (p->type != PIECE_T || !p->last_rot) return 0;
+
+    for (i = 0; i < 4; i++) {
+        unsigned char filled = 0;
+        cx = (signed char)(p->x + corners[i][0]);
+        cy = (signed char)(p->y + corners[i][1]);
+        if (cx < 0 || cx >= W || cy >= H) filled = 1;
+        else if (cy >= 0 && p->grid[row_off[(unsigned char)cy] + (unsigned char)cx] != EMPTY) filled = 1;
+
+        if (filled) {
+            occ++;
+            if (i == p->rot || i == ((p->rot + 1) & 3)) front++;
+        }
+    }
+    if (occ < 3) return 0;
+    if (front == 2 || p->last_kick == 4) return 2;
+    return 1;
+}
+
+/* Queue incoming garbage (Apotris 60-frame grace timer) */
+static void queue_garbage(Player *target, unsigned char amt) {
+    unsigned char i;
+    if (amt == 0) return;
+    for (i = 0; i < GARB_SLOTS; i++) {
+        if (target->garb_amt[i] == 0) {
+            target->garb_amt[i] = amt;
+            target->garb_tmr[i] = APO_GARBAGE_DELAY;
+            break;
+        }
+    }
+    if (i == GARB_SLOTS) {
+        unsigned int sum = (unsigned int)target->garb_amt[GARB_SLOTS - 1] + (unsigned int)amt;
+        target->garb_amt[GARB_SLOTS - 1] = (sum > 20u) ? 20 : (unsigned char)sum;
+    }
+    target->garb_total = 0;
+    for (i = 0; i < GARB_SLOTS; i++) {
+        unsigned int s = (unsigned int)target->garb_total + (unsigned int)target->garb_amt[i];
+        target->garb_total = (s > 20u) ? 20 : (unsigned char)s;
+    }
+    target->dirty_garb = 1;
+    sfx_trigger(SFX_GARBAGE);
+}
+
+static unsigned char cancel_garbage(Player *p, unsigned char atk) {
+    unsigned char i;
+    for (i = 0; i < GARB_SLOTS && atk > 0; i++) {
+        if (p->garb_amt[i] == 0) continue;
+        if (atk >= p->garb_amt[i]) {
+            atk = (unsigned char)(atk - p->garb_amt[i]);
+            p->garb_amt[i] = 0;
+            p->garb_tmr[i] = 0;
+        } else {
+            p->garb_amt[i] = (unsigned char)(p->garb_amt[i] - atk);
+            atk = 0;
+        }
+    }
+    p->garb_total = 0;
+    for (i = 0; i < GARB_SLOTS; i++) {
+        unsigned int s = (unsigned int)p->garb_total + (unsigned int)p->garb_amt[i];
+        p->garb_total = (s > 20u) ? 20 : (unsigned char)s;
+    }
+    p->dirty_garb = 1;
+    return atk;
+}
+
+static void apply_ready_garbage(Player *p) {
+    unsigned char i, r, x, hole;
+    unsigned char raised = 0;
+
+    for (i = 0; i < GARB_SLOTS && raised < 8; i++) {
+        if (p->garb_amt[i] == 0 || p->garb_tmr[i] > 0) continue;
+        hole = rnd8(W);
+        while (p->garb_amt[i] > 0 && raised < 8) {
+            for (x = 0; x < W; x++) {
+                if (p->grid[x] != EMPTY) p->over = 1;
+            }
+            for (r = 0; r < H - 1; r++) {
+                memcpy(&p->grid[row_off[r]], &p->grid[row_off[r + 1]], W);
+            }
+            for (x = 0; x < W; x++) {
+                p->grid[row_off[H - 1] + x] = (x == hole) ? EMPTY : GARBAGE;
+            }
+            p->garb_amt[i]--;
+            raised++;
+        }
+    }
+    if (raised > 0) {
+        p->garb_total = 0;
+        for (i = 0; i < GARB_SLOTS; i++) {
+            unsigned int s = (unsigned int)p->garb_total + (unsigned int)p->garb_amt[i];
+            p->garb_total = (s > 20u) ? 20 : (unsigned char)s;
+        }
+        mark_all_rows_dirty(p);
+        p->dirty_garb = 1;
+        sfx_trigger(SFX_GARBAGE);
+    }
+}
+
+static void finish_line_clear(Player *p) {
+    unsigned char r, y, write_y;
+    unsigned char is_clear;
+    write_y = H - 1;
+    for (y = H; y > 0; y--) {
+        unsigned char row = (unsigned char)(y - 1);
+        is_clear = 0;
+        for (r = 0; r < p->clear_cnt; r++) {
+            if (p->clear_rows[r] == row) { is_clear = 1; break; }
+        }
+        if (!is_clear) {
+            if (write_y != row) {
+                memcpy(&p->grid[row_off[write_y]], &p->grid[row_off[row]], W);
+            }
+            write_y--;
+        }
+    }
+    while (1) {
+        memset(&p->grid[row_off[write_y]], EMPTY, W);
+        if (write_y == 0) break;
+        write_y--;
+    }
+    p->clear_cnt = 0;
+    mark_all_rows_dirty(p);
+    spawn_piece(p);
+}
+
+static void lock_piece(Player *p, unsigned char player_no) {
+    unsigned char i, x, y, full, tspin, cleared = 0;
+    unsigned char was_b2b, is_diff = 0, atk = 0, pc = 1;
+    unsigned int base_pts = 0;
+
+    tspin = check_tspin(p);
+
+    for (i = 0; i < 4; i++) {
+        signed char px = (signed char)(p->x + (signed char)shapes[p->type][p->rot][i][0]);
+        signed char py = (signed char)(p->y + (signed char)shapes[p->type][p->rot][i][1]);
+        if (py < 0) { p->over = 1; return; }
+        p->grid[row_off[(unsigned char)py] + (unsigned char)px] = (unsigned char)(p->type + 1);
+        mark_row_dirty(p, (unsigned char)py);
+    }
+
+    for (y = 0; y < H; y++) {
+        unsigned char ro = row_off[y];
+        full = 1;
+        for (x = 0; x < W; x++) {
+            if (p->grid[ro + x] == EMPTY) { full = 0; break; }
+        }
+        if (full && cleared < 4) {
+            p->clear_rows[cleared++] = y;
+        }
+    }
+
+    if (cleared > 0) {
+        for (y = 0; y < H && pc; y++) {
+            unsigned char skip = 0;
+            unsigned char ro = row_off[y];
+            for (i = 0; i < cleared; i++) if (p->clear_rows[i] == y) skip = 1;
+            if (skip) continue;
+            for (x = 0; x < W; x++) {
+                if (p->grid[ro + x] != EMPTY) { pc = 0; break; }
+            }
+        }
+    } else {
+        pc = 0;
+    }
+
+    was_b2b = p->b2b;
+
+    if (cleared > 0) {
+        if (tspin == 2) {
+            base_pts = tspin_full_pts[cleared];
+            atk = tspin_full_atk[cleared];
+            is_diff = 1;
+            p->callout_id = CALLOUT_TSPIN;
+        } else if (tspin == 1) {
+            unsigned char idx = (cleared > 2) ? 2 : cleared;
+            base_pts = tspin_mini_pts[idx];
+            atk = tspin_mini_atk[idx];
+            is_diff = 1;
+            p->callout_id = CALLOUT_TS_MINI;
+        } else {
+            base_pts = line_points[cleared];
+            atk = line_attack[cleared];
+            is_diff = (cleared == 4) ? 1 : 0;
+            if (cleared == 4) p->callout_id = CALLOUT_QUAD;
+            else if (cleared == 3) p->callout_id = CALLOUT_TRIPLE;
+            else if (cleared == 2) p->callout_id = CALLOUT_DOUBLE;
+        }
+
+        if (is_diff && was_b2b) {
+            base_pts += (base_pts >> 1);
+            atk++;
+            p->callout_id = CALLOUT_B2B;
+        }
+        p->b2b = is_diff ? 1 : 0;
+
+        p->combo++;
+        if (p->combo > 19) p->combo = 19;
+        if (p->combo > 0) {
+            base_pts += (unsigned int)p->combo * 50u;
+            atk = (unsigned char)(atk + combo_table[(unsigned char)p->combo]);
+        }
+
+        if (pc) {
+            base_pts += pc_points[cleared];
+            atk = (unsigned char)(atk + 10);
+            p->callout_id = CALLOUT_PC;
+        }
+
+        p->score += (unsigned long)base_pts * (unsigned long)p->level;
+        p->lines += cleared;
+        {
+            unsigned char new_lvl = (unsigned char)(start_level + (unsigned char)(p->lines / 10u));
+            if (new_lvl > 19) new_lvl = 19;
+            if (new_lvl > p->level) p->level = new_lvl;
+        }
+        p->callout_tmr = 75;
+        p->dirty_hud = 1;
+
+        if (mode == MODE_VERSUS && atk > 0) {
+            Player *other = (player_no == 1) ? &p2 : &p1;
+            atk = cancel_garbage(p, atk);
+            if (atk > 0) queue_garbage(other, atk);
+        }
+
+        p->clear_cnt = cleared;
+        p->clear_timer = APO_CLEAR_FLASH;
+        for (i = 0; i < cleared; i++) {
+            mark_row_dirty(p, p->clear_rows[i]);
+        }
+        sfx_trigger((is_diff || pc) ? SFX_QUAD : SFX_CLEAR);
+    } else {
+        if (tspin == 2) {
+            p->score += (unsigned long)tspin_full_pts[0] * (unsigned long)p->level;
+            p->callout_id = CALLOUT_TSPIN;
+            p->callout_tmr = 50;
+            p->dirty_hud = 1;
+        } else if (tspin == 1) {
+            p->score += (unsigned long)tspin_mini_pts[0] * (unsigned long)p->level;
+            p->callout_id = CALLOUT_TS_MINI;
+            p->callout_tmr = 50;
+            p->dirty_hud = 1;
+        }
+        p->combo = -1;
+        sfx_trigger(SFX_LOCK);
+        if (mode == MODE_VERSUS) apply_ready_garbage(p);
+        if (!p->over) spawn_piece(p);
+    }
+}
+
+static void hard_drop(Player *p, unsigned char player_no) {
+    signed char dropped = (signed char)(p->ghost_y - p->y);
+    p->y = p->ghost_y;
+    if (dropped > 0) {
+        p->score += (unsigned long)((unsigned int)dropped << 1);
+        p->last_rot = 0;
+        p->dirty_hud = 1;
+    }
+    sfx_trigger(SFX_HARDDROP);
+    lock_piece(p, player_no);
+}
+
+static void update_player(Player *p, unsigned char pad, unsigned char old, unsigned char player_no) {
+    unsigned char pressed = (unsigned char)(pad & (unsigned char)~old);
+    unsigned char i, lvl_idx;
+    unsigned int g;
+
+    if (p->over) return;
+    if (pressed) seed_entropy(pad);
+
+    if (p->callout_tmr > 0) {
+        p->callout_tmr--;
+        if (p->callout_tmr == 0) {
+            p->callout_id = CALLOUT_NONE;
+            p->dirty_hud = 1;
+        }
+    }
+
+    if (mode == MODE_VERSUS) {
+        for (i = 0; i < GARB_SLOTS; i++) {
+            if (p->garb_amt[i] > 0 && p->garb_tmr[i] > 0) {
+                p->garb_tmr[i]--;
+            }
+        }
+    }
+
+    if (p->clear_timer > 0) {
+        p->clear_timer--;
+        if (p->clear_timer == 0) {
+            finish_line_clear(p);
+        }
+        return;
+    }
+
+    /* Horizontal movement: Apotris DAS=8 / ARR=2 */
+    {
+        signed char dir = 0;
+        if (pad & PAD_LEFT) dir = -1;
+        else if (pad & PAD_RIGHT) dir = 1;
+
+        if (pressed & PAD_LEFT) {
+            try_shift(p, -1);
+            p->das_dir = -1; p->das_timer = 0; p->arr_timer = 0;
+        } else if (pressed & PAD_RIGHT) {
+            try_shift(p, 1);
+            p->das_dir = 1; p->das_timer = 0; p->arr_timer = 0;
+        } else if (dir == 0) {
+            p->das_dir = 0; p->das_timer = 0; p->arr_timer = 0;
+        } else if (dir == p->das_dir) {
+            if (p->das_timer < APO_DAS) {
+                p->das_timer++;
+            } else {
+                p->arr_timer++;
+                if (p->arr_timer >= APO_ARR) {
+                    p->arr_timer = 0;
+                    try_shift(p, dir);
+                }
+            }
+        } else {
+            p->das_dir = dir; p->das_timer = 0; p->arr_timer = 0;
+        }
+    }
+
+    /* Rotation: A = CW, B = CCW */
+    if (pressed & PAD_A) try_rotate(p, 1);
+    if (pressed & PAD_B) try_rotate(p, 0);
+
+    /* Hold: SELECT */
+    if (pressed & PAD_SELECT) hold_piece(p);
+
+    /* Hard Drop: UP */
+    if (pressed & PAD_UP) {
+        hard_drop(p, player_no);
+        return;
+    }
+
+    /* Gravity & Soft Drop (DOWN) */
+    if (pad & PAD_DOWN) {
+        p->sdf_timer++;
+        if (p->sdf_timer >= APO_SFR) {
+            p->sdf_timer = 0;
+            if (p->y < p->ghost_y) {
+                p->y++;
+                p->last_rot = 0;
+                p->score += 1ul;
+                p->dirty_hud = 1;
+                if (p->y > p->lowest_y) {
+                    p->lowest_y = p->y;
+                    p->lock_moves = APO_LOCK_MOVES;
+                }
+                p->lock_timer = 0;
+            }
+        }
+    } else {
+        p->sdf_timer = 0;
+        lvl_idx = (p->level > 19) ? 18 : (unsigned char)((p->level > 0) ? (p->level - 1) : 0);
+        g = gravity_fp[lvl_idx];
+        p->grav_acc += g;
+        while (p->grav_acc >= 256u) {
+            p->grav_acc -= 256u;
+            if (p->y < p->ghost_y) {
+                p->y++;
+                p->last_rot = 0;
+                if (p->y > p->lowest_y) {
+                    p->lowest_y = p->y;
+                    p->lock_moves = APO_LOCK_MOVES;
+                }
+                p->lock_timer = 0;
+            } else {
+                p->grav_acc = 0;
+                break;
+            }
+        }
+    }
+
+    /* Grounded Lock Delay: 30 frames (Apotris extended placement) */
+    if (p->y == p->ghost_y) {
+        p->lock_timer++;
+        if (p->lock_timer >= APO_LOCK_DELAY) {
+            lock_piece(p, player_no);
+        }
+    } else {
+        p->lock_timer = 0;
+    }
+}
+
+/* ---------- Static Screen Drawing (PPU Off on Transitions Only) ---------- */
+
+static void draw_well_frame_off(unsigned char wx, unsigned char wy) {
+    unsigned char r, x;
+    put_off((unsigned char)(wx - 1), (unsigned char)(wy - 1), TILE_FRM_TL);
+    for (x = 0; x < W; x++) put_off((unsigned char)(wx + x), (unsigned char)(wy - 1), TILE_FRM_T);
+    put_off((unsigned char)(wx + W), (unsigned char)(wy - 1), TILE_FRM_TR);
+    for (r = 0; r < H; r++) {
+        put_off((unsigned char)(wx - 1), (unsigned char)(wy + r), TILE_FRM_L);
+        vram_adr(nt_addr(wx, (unsigned char)(wy + r)));
+        vram_fill(TILE_GRID, W);
+        put_off((unsigned char)(wx + W), (unsigned char)(wy + r), TILE_FRM_R);
+    }
+    put_off((unsigned char)(wx - 1), (unsigned char)(wy + H), TILE_FRM_BL);
+    for (x = 0; x < W; x++) put_off((unsigned char)(wx + x), (unsigned char)(wy + H), TILE_FRM_B);
+    put_off((unsigned char)(wx + W), (unsigned char)(wy + H), TILE_FRM_BR);
+}
+
+static void draw_garb_meter_off(unsigned char gx, unsigned char gy) {
+    unsigned char r;
+    put_off(gx, gy, TILE_BAR_ET);
+    for (r = 1; r < H - 1; r++) put_off(gx, (unsigned char)(gy + r), TILE_BAR_EM);
+    put_off(gx, (unsigned char)(gy + H - 1), TILE_BAR_EB);
+}
+
+static void setup_menu_screen(void) {
+    unsigned char x;
+    set_vram_update(NULL);
+    oam_clear();
+    ppu_off();
+
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 32 * 30);
+
+    attr_clear(0);
+    attr_rect(6, 2, 20, 4, 3);
+    attr_rect(8, 10, 18, 6, 0);
+    attr_rect(4, 18, 24, 6, 1);
+    attr_rect(4, 25, 24, 4, 2);
+    attr_flush_off();
+
+    text_off(9, 3, "EVERBLOCKS DUO");
+    text_off(8, 5, "APOTRIS NES PORT");
+
+    vram_adr(nt_addr(6, 7));
+    for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
+
+    text_off(10, 10, "  1P MARATHON");
+    text_off(10, 12, "  2P VERSUS");
+    text_off(10, 14, "  LEVEL:  01");
+
+    vram_adr(nt_addr(4, 17));
+    for (x = 0; x < 24; x++) vram_put(TILE_DIVIDER);
+
+    text_off(5, 19, "L/R:MOVE   DN:SOFT");
+    text_off(5, 20, "UP:DROP    A/B:ROT");
+    text_off(5, 21, "SEL:HOLD  STA:PAUSE");
+
+    text_off(4, 25, "BASED ON APOTRIS AGPL3");
+    text_off(5, 26, "BY AKOUZOUKOS & TEAM");
+
+    ppu_on_all();
+    menu_dirty = 1;
+}
+
+static void setup_solo_screen(void) {
+    set_vram_update(NULL);
+    oam_clear();
+    ppu_off();
+
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 32 * 30);
+
+    attr_clear(0);
+    attr_rect(10, 4, 12, 22, 1);
+    attr_rect(2, 4, 8, 2, 3);
+    attr_rect(22, 4, 8, 2, 3);
+    attr_rect(2, 20, 8, 6, 2);
+    attr_flush_off();
+
+    text_off(6, 2, "EVERBLOCKS DUO SOLO");
+    draw_well_frame_off(SOLO_X, SOLO_Y);
+
+    text_off(3, 5, "HOLD");
+    text_off(2, 12, "SCORE");
+    text_off(2, 15, "LINES");
+    text_off(2, 18, "LEVEL");
+
+    text_off(24, 5, "NEXT");
+    text_off(23, 20, "COMBO");
+
+    ppu_on_all();
+}
+
+static void setup_versus_screen(void) {
+    set_vram_update(NULL);
+    oam_clear();
+    ppu_off();
+
+    vram_adr(NAMETABLE_A);
+    vram_fill(TILE_EMPTY, 32 * 30);
+
+    attr_clear(0);
+    attr_rect(2, 6, 10, 20, 1);
+    attr_rect(20, 6, 10, 20, 1);
+    attr_rect(12, 6, 8, 20, 2);
+    attr_rect(14, 2, 4, 4, 3);
+    attr_flush_off();
+
+    text_off(2, 2, "HOLD");
+    text_off(8, 2, "NEXT");
+    text_off(15, 2, "VS");
+    text_off(20, 2, "HOLD");
+    text_off(26, 2, "NEXT");
+
+    draw_well_frame_off(VS_P1_X, VS_Y);
+    draw_well_frame_off(VS_P2_X, VS_Y);
+    draw_garb_meter_off(13, VS_Y);
+    draw_garb_meter_off(18, VS_Y);
+
+    text_off(15, 8, "P1");
+    text_off(15, 11, "P2");
+
+    text_off(2, 27, "P1 L:000");
+    text_off(20, 27, "P2 L:000");
+
+    ppu_on_all();
+}
+
+/* ---------- Live Incremental VBlank Rendering ---------- */
+
+static unsigned char row_tiles[W];
+
+static void flush_dirty_rows(Player *p, unsigned char wx, unsigned char wy, unsigned char max_rows) {
+    unsigned char r, x, c, sent = 0;
+
+    for (r = 0; r < H && sent < max_rows; r++) {
+        if (!p->dirty_row[r]) continue;
+
+        c = 0;
+        if (p->clear_timer > 0) {
+            for (x = 0; x < p->clear_cnt; x++) {
+                if (p->clear_rows[x] == r) { c = 1; break; }
+            }
+        }
+
+        if (c) {
+            memset(row_tiles, (p->clear_timer & 2) ? TILE_CLEAR : TILE_EMPTY, W);
+        } else {
+            unsigned char ro = row_off[r];
+            for (x = 0; x < W; x++) {
+                unsigned char v = p->grid[ro + x];
+                if (v == EMPTY) row_tiles[x] = TILE_GRID;
+                else if (v == GARBAGE) row_tiles[x] = TILE_GARBAGE;
+                else row_tiles[x] = (unsigned char)(TILE_BLK_BASE + (v - 1));
+            }
+        }
+
+        if (vbuf_horz(wx, (unsigned char)(wy + r), row_tiles, W)) {
+            if (!c) p->dirty_row[r] = 0;
+            sent++;
+        } else {
+            break;
+        }
+    }
+}
+
+static unsigned char queue_mini_piece(unsigned char tx, unsigned char ty, unsigned char type) {
+    unsigned char buf[2][4];
+    unsigned char i;
+    memset(buf, TILE_EMPTY, 8);
+    if (type < 7) {
+        unsigned char tile = (unsigned char)(TILE_BLK_BASE + type);
+        for (i = 0; i < 4; i++) {
+            unsigned char cx = shapes[type][0][i][0];
+            unsigned char cy = shapes[type][0][i][1];
+            if (cy < 2 && cx < 4) buf[cy][cx] = tile;
+        }
+    }
+    if (!vbuf_horz(tx, ty, buf[0], 4)) return 0;
+    if (!vbuf_horz(tx, (unsigned char)(ty + 1), buf[1], 4)) return 0;
+    return 1;
+}
+
+static void flush_solo_hud(void) {
+    char num[8];
+    if (!p1.dirty_hud) return;
+    /* Keep total VBlank transfer well under 72 bytes to never spill past VBlank! */
+    if (vram_len > 0) return;
+
+    if (p1.dirty_hud == 1) {
+        fmt_u32(p1.score, num, 6);
+        vbuf_str(2, 13, num, 6);
+
+        fmt_u16(p1.lines, num, 4);
+        vbuf_str(2, 16, num, 4);
+
+        fmt_u16(p1.level, num, 2);
+        vbuf_str(2, 19, num, 2);
+
+        vbuf_str(2, 22, callout_str[p1.callout_id], 6);
+
+        if (p1.combo > 0) {
+            num[0] = 'x';
+            fmt_u16((unsigned int)p1.combo, num + 1, 2);
+            vbuf_str(24, 21, num, 3);
+        } else {
+            vbuf_str(24, 21, "   ", 3);
+        }
+        p1.dirty_hud = 2; /* Next VBlank flushes HOLD + 3x NEXT (56 bytes) */
+    } else {
+        queue_mini_piece(3, 7, p1.held);
+        queue_mini_piece(24, 7, p1.bag[0]);
+        queue_mini_piece(24, 11, p1.bag[1]);
+        queue_mini_piece(24, 15, p1.bag[2]);
+        p1.dirty_hud = 0;
+    }
+}
+
+static void flush_versus_garb(Player *p, unsigned char gx) {
+    unsigned char col[H];
+    unsigned char r, filled;
+    if (!p->dirty_garb) return;
+    if (vram_len > 40) return;
+
+    filled = p->garb_total;
+    if (filled > H) filled = H;
+    for (r = 0; r < H; r++) {
+        unsigned char from_bot = (unsigned char)(H - 1 - r);
+        unsigned char is_f = (from_bot < filled) ? 1 : 0;
+        if (r == 0) col[r] = is_f ? TILE_BAR_FT : TILE_BAR_ET;
+        else if (r == H - 1) col[r] = is_f ? TILE_BAR_FB : TILE_BAR_EB;
+        else col[r] = is_f ? TILE_BAR_FM : TILE_BAR_EM;
+    }
+    if (vbuf_vert(gx, VS_Y, col, H)) {
+        p->dirty_garb = 0;
+    }
+}
+
+static void flush_versus_hud(void) {
+    char num[6];
+    /* Keep total VBlank transfer under ~65 bytes per frame */
+    if (p1.dirty_hud && vram_len <= 24) {
+        queue_mini_piece(2, 3, p1.held);
+        queue_mini_piece(8, 3, p1.bag[0]);
+        fmt_u16(p1.lines, num, 3);
+        vbuf_str(7, 27, num, 3);
+        fmt_u16(wins1, num, 2);
+        vbuf_str(15, 9, num, 2);
+        p1.dirty_hud = 0;
+        return;
+    }
+    if (p2.dirty_hud && vram_len <= 24) {
+        queue_mini_piece(20, 3, p2.held);
+        queue_mini_piece(26, 3, p2.bag[0]);
+        fmt_u16(p2.lines, num, 3);
+        vbuf_str(25, 27, num, 3);
+        fmt_u16(wins2, num, 2);
+        vbuf_str(15, 12, num, 2);
+        p2.dirty_hud = 0;
+    }
+}
+
+/* ---------- OAM Sprite Drawing (Active + Ghost Pieces) ---------- */
+
+static void draw_player_sprites(Player *p, unsigned char wx, unsigned char wy) {
+    signed char gy;
+
+    if (p->over || p->clear_timer > 0) return;
+
+    zp_sh = &shapes[p->type][p->rot][0][0];
+    for (zp_i = 0; zp_i < 4; zp_i++) {
+        zp_px[zp_i] = (signed char)(p->x + (signed char)zp_sh[zp_i << 1]);
+        zp_py[zp_i] = (signed char)(p->y + (signed char)zp_sh[(zp_i << 1) + 1]);
+    }
+
+    zp_tile = piece_spr_tile[p->type];
+    zp_pal = piece_spr_pal[p->type];
+    if (p->lock_timer > 18 && (p->lock_timer & 4)) {
+        zp_tile = TILE_SPR_FLASH;
+    }
+
+    for (zp_i = 0; zp_i < 4; zp_i++) {
+        if (zp_py[zp_i] >= 0 && zp_py[zp_i] < H) {
+            zp_sx = (unsigned char)((wx + (unsigned char)zp_px[zp_i]) << 3);
+            zp_sy = (unsigned char)(((wy + (unsigned char)zp_py[zp_i]) << 3) - 1);
+            oam_id = oam_spr(zp_sx, zp_sy, zp_tile, zp_pal, oam_id);
+        }
+    }
+
+    /* Cached ghost_y (zero collision loops per frame!) */
+    gy = p->ghost_y;
+    if (gy != p->y) {
+        for (zp_i = 0; zp_i < 4; zp_i++) {
+            signed char gx = zp_px[zp_i];
+            signed char gcy = (signed char)(gy + (signed char)zp_sh[(zp_i << 1) + 1]);
+            unsigned char overlap = 0;
+            if (gcy < 0 || gcy >= H) continue;
+            for (zp_j = 0; zp_j < 4; zp_j++) {
+                if (zp_px[zp_j] == gx && zp_py[zp_j] == gcy) { overlap = 1; break; }
+            }
+            if (!overlap) {
+                zp_sx = (unsigned char)((wx + (unsigned char)gx) << 3);
+                zp_sy = (unsigned char)(((wy + (unsigned char)gcy) << 3) - 1);
+                oam_id = oam_spr(zp_sx, zp_sy, TILE_SPR_GHOST, 3, oam_id);
+            }
+        }
+    }
+}
+
+/* Draw sprite overlay string (keep <= 8 non-space chars per line for NES scanline limit!) */
+static void draw_sprite_banner(unsigned char sx, unsigned char sy, const char *s, unsigned char pal) {
+    while (*s) {
+        if (*s != ' ') {
+            oam_id = oam_spr(sx, sy, (unsigned char)*s, pal, oam_id);
+        }
+        sx = (unsigned char)(sx + 8);
+        s++;
+    }
+}
+
+/* ---------- Mode Transitions ---------- */
+
+static void start_game(unsigned char versus) {
+    seed_entropy((unsigned char)(pad1 ^ frame_cnt));
+    init_player(&p1, start_level);
+    init_player(&p2, start_level);
+    if (versus) {
+        mode = MODE_VERSUS;
+        prev_mode = MODE_VERSUS;
+        setup_versus_screen();
+    } else {
+        mode = MODE_SOLO;
+        prev_mode = MODE_SOLO;
+        setup_solo_screen();
+    }
+    sfx_trigger(SFX_MENU);
+}
+
+static void update_menu_vbuf(void) {
+    char lvl_str[2];
+    if (!menu_dirty) return;
+    vbuf_str(10, 10, (menu_choice == 0) ? ">" : " ", 1);
+    vbuf_str(10, 12, (menu_choice == 1) ? ">" : " ", 1);
+    vbuf_str(10, 14, (menu_choice == 2) ? ">" : " ", 1);
+    fmt_u16(start_level, lvl_str, 2);
+    vbuf_str(20, 14, lvl_str, 2);
+    menu_dirty = 0;
+}
+
+/* ---------- Main Entry Point ---------- */
 
 void main(void) {
+    bank_bg(0);
+    bank_spr(1);
     pal_bg(palette_bg);
     pal_spr(palette_spr);
-    ppu_off();
-    vram_adr(NTADR_A(0,0)); vram_fill(0,32*30);
-    ppu_on_all();
-    draw_menu();
+    sfx_init();
+
+    wins1 = 0;
+    wins2 = 0;
+    setup_menu_screen();
 
     while (1) {
         ppu_wait_nmi();
-        pad1=pad_poll(0); pad2=pad_poll(1);
-        if (mode==MODE_MENU) {
-            if ((pad1 & (BTN_UP|BTN_DOWN)) && !(old1 & (BTN_UP|BTN_DOWN))) menu_choice^=1;
-            if (pad1 & BTN_START) begin_game(menu_choice);
-            if (pad1 & BTN_A) begin_game(menu_choice);
-            if (pad1 & BTN_SELECT) begin_game(menu_choice);
-            old1=pad1;
-            draw_menu();
-        } else if (mode==MODE_SOLO || mode==MODE_VERSUS) {
-            if ((pad1 & BTN_START) && !(old1 & BTN_START)) mode=MODE_PAUSE;
-            else {
-                update_player(&p1,pad1,old1,1);
-                if (mode==MODE_VERSUS) update_player(&p2,pad2,old2,2);
-                if (p1.over || (mode==MODE_VERSUS && p2.over)) {
-                    winner=p1.over?2:1;
-                    mode=MODE_GAMEOVER;
+        frame_cnt++;
+        sfx_update();
+
+        set_vram_update(NULL);
+        vbuf_reset();
+        oam_id = 0;
+
+        pad1 = pad_poll(0);
+        pad2 = pad_poll(1);
+
+        if (mode == MODE_MENU) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            if (pr1 & PAD_UP) {
+                menu_choice = (menu_choice == 0) ? 2 : (unsigned char)(menu_choice - 1);
+                menu_dirty = 1;
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & PAD_DOWN) {
+                menu_choice = (menu_choice == 2) ? 0 : (unsigned char)(menu_choice + 1);
+                menu_dirty = 1;
+                sfx_trigger(SFX_MENU);
+            } else if (menu_choice == 2 && (pr1 & PAD_LEFT)) {
+                if (start_level > 1) { start_level--; menu_dirty = 1; sfx_trigger(SFX_MENU); }
+            } else if (menu_choice == 2 && (pr1 & PAD_RIGHT)) {
+                if (start_level < 15) { start_level++; menu_dirty = 1; sfx_trigger(SFX_MENU); }
+            } else if (pr1 & (PAD_START | PAD_A)) {
+                if (menu_choice == 0) start_game(0);
+                else if (menu_choice == 1) start_game(1);
+                else {
+                    start_level = (start_level >= 15) ? 1 : (unsigned char)(start_level + 1);
+                    menu_dirty = 1;
+                    sfx_trigger(SFX_MENU);
                 }
-                draw_game();
             }
-            old1=pad1; old2=pad2;
-        } else if (mode==MODE_PAUSE) {
-            if ((pad1 & BTN_START) && !(old1 & BTN_START)) mode=MODE_SOLO;
-            old1=pad1;
-            ppu_off(); text(13,13,"PAUSED"); ppu_on_all();
-        } else if (mode==MODE_GAMEOVER) {
-            ppu_off();
-            if (mode==MODE_GAMEOVER) {
-                text(10,12,"GAME OVER");
-                if (winner==1) text(10,14,"PLAYER 1 WINS");
-                else if (winner==2 && p2.over==0) text(10,14,"PLAYER 2 WINS");
-                else text(10,14,"PLAYER 2 WINS");
-                text(7,20,"START TO MENU");
+            if (mode == MODE_MENU) {
+                update_menu_vbuf();
             }
-            ppu_on_all();
-            if ((pad1 & BTN_START) && !(old1 & BTN_START)) { mode=MODE_MENU; draw_menu(); }
-            old1=pad1;
+        } else if (mode == MODE_SOLO || mode == MODE_VERSUS) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
+
+            if ((pr1 & PAD_START) || (mode == MODE_VERSUS && (pr2 & PAD_START))) {
+                prev_mode = mode;
+                mode = MODE_PAUSE;
+                sfx_trigger(SFX_MENU);
+            } else {
+                update_player(&p1, pad1, old1, 1);
+                if (mode == MODE_VERSUS) {
+                    update_player(&p2, pad2, old2, 2);
+                }
+
+                if (p1.over || (mode == MODE_VERSUS && p2.over)) {
+                    prev_mode = mode;
+                    if (mode == MODE_VERSUS) {
+                        if (p1.over && p2.over) {
+                            winner = 0;
+                        } else if (p1.over) {
+                            winner = 2;
+                            if (wins2 < 99) wins2++;
+                        } else {
+                            winner = 1;
+                            if (wins1 < 99) wins1++;
+                        }
+                        p1.dirty_hud = 1;
+                        p2.dirty_hud = 1;
+                    } else {
+                        winner = 0;
+                    }
+                    mode = MODE_GAMEOVER;
+                    sfx_trigger(SFX_GAMEOVER);
+                }
+            }
+
+            if (prev_mode == MODE_SOLO) {
+                flush_dirty_rows(&p1, SOLO_X, SOLO_Y, 4);
+                flush_solo_hud();
+                if (mode == MODE_SOLO) draw_player_sprites(&p1, SOLO_X, SOLO_Y);
+            } else {
+                if (frame_cnt & 1) {
+                    flush_dirty_rows(&p2, VS_P2_X, VS_Y, 3);
+                    flush_versus_garb(&p2, 18);
+                } else {
+                    flush_dirty_rows(&p1, VS_P1_X, VS_Y, 3);
+                    flush_versus_garb(&p1, 13);
+                }
+                flush_versus_hud();
+                if (mode == MODE_VERSUS) {
+                    if (frame_cnt & 1) {
+                        draw_player_sprites(&p2, VS_P2_X, VS_Y);
+                        draw_player_sprites(&p1, VS_P1_X, VS_Y);
+                    } else {
+                        draw_player_sprites(&p1, VS_P1_X, VS_Y);
+                        draw_player_sprites(&p2, VS_P2_X, VS_Y);
+                    }
+                }
+            }
+        } else if (mode == MODE_PAUSE) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            unsigned char pr2 = (unsigned char)(pad2 & (unsigned char)~old2);
+            if ((pr1 & PAD_START) || (prev_mode == MODE_VERSUS && (pr2 & PAD_START))) {
+                mode = prev_mode;
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & PAD_SELECT) {
+                mode = MODE_MENU;
+                setup_menu_screen();
+                sfx_trigger(SFX_MENU);
+            } else {
+                draw_sprite_banner(104, 95,  "PAUSED",   1);
+                draw_sprite_banner(96,  111, "STA:PLAY", 0);
+                draw_sprite_banner(96,  127, "SEL:MENU", 3);
+            }
+        } else if (mode == MODE_GAMEOVER) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            if (prev_mode == MODE_VERSUS) {
+                flush_versus_hud();
+            }
+            if (pr1 & PAD_START) {
+                start_game(prev_mode == MODE_VERSUS ? 1 : 0);
+            } else if (pr1 & PAD_SELECT) {
+                mode = MODE_MENU;
+                setup_menu_screen();
+                sfx_trigger(SFX_MENU);
+            } else {
+                if (prev_mode == MODE_SOLO) {
+                    draw_sprite_banner(96,  95,  "GAMEOVER", 3);
+                } else if (winner == 1) {
+                    draw_sprite_banner(96,  95,  "P1 WINS!", 2);
+                } else if (winner == 2) {
+                    draw_sprite_banner(96,  95,  "P2 WINS!", 0);
+                } else {
+                    draw_sprite_banner(104, 95,  "DRAW!!",   1);
+                }
+                draw_sprite_banner(96,  111, "STA:PLAY", 1);
+                draw_sprite_banner(96,  127, "SEL:MENU", 3);
+            }
         }
+
+        oam_hide_rest(oam_id);
+        vbuf_commit();
+        old1 = pad1;
+        old2 = pad2;
     }
 }
