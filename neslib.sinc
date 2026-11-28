@@ -3,23 +3,35 @@
 ;Feel free to do anything you want with this code, consider it Public Domain
 
 
-	.export _pal_all,_pal_bg,_pal_spr,_pal_col,_pal_clear
+	.export _pal_bg,_pal_spr,_pal_col,_pal_clear
 	.export _pal_bright,_pal_spr_bright,_pal_bg_bright
-	.export _ppu_off,_ppu_on_all,_ppu_on_bg,_ppu_on_spr,_ppu_mask,_ppu_system
-	.export _oam_clear,_oam_size,_oam_spr,_oam_meta_spr,_oam_hide_rest
-	.export _ppu_wait_frame,_ppu_wait_nmi
-	.export _scroll,_split
+	.export _ppu_off,_ppu_on_all
+	.export _oam_clear,_oam_hide_rest
+	.export _ppu_wait_nmi
+	.export _scroll
 	.export _bank_spr,_bank_bg
-	.export _vram_read,_vram_write
+	.export _vram_write
+	.export _pad_poll
+	.export _vram_adr,_vram_put,_vram_fill
+	.export _set_vram_update
+.ifdef USE_FAMITONE
 	.export _music_play,_music_stop,_music_pause
 	.export _sfx_play,_sample_play
-	.export _pad_poll,_pad_trigger,_pad_state
+.endif
+.ifdef USE_NESLIB_EXTRAS
+	.export _pal_all
+	.export _ppu_on_bg,_ppu_on_spr,_ppu_mask,_ppu_system
+	.export _oam_size,_oam_spr,_oam_meta_spr
+	.export _ppu_wait_frame
+	.export _split,_vram_read
+	.export _pad_trigger,_pad_state
 	.export _rand8,_rand16,_set_rand
-	.export _vram_adr,_vram_put,_vram_fill,_vram_inc,_vram_unrle
-	.export _set_vram_update,_flush_vram_update
+	.export _vram_inc,_vram_unrle
+	.export _flush_vram_update
 	.export _memfill,_delay
 	.export _get_ppu_ctrl_var,_set_ppu_ctrl_var
 	.export _nesclock
+.endif
 
 
 
@@ -141,6 +153,7 @@ irq:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ pal_all(const char *data);
 
 _pal_all:
@@ -149,6 +162,7 @@ _pal_all:
 	stx <PTR+1
 	ldx #$00
 	lda #$20
+.endif
 
 pal_copy:
 
@@ -291,6 +305,7 @@ ppu_onoff:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ ppu_on_bg(void);
 
 _ppu_on_bg:
@@ -342,6 +357,7 @@ _set_ppu_ctrl_var:
 
 	sta <PPU_CTRL_VAR
 	rts
+.endif
 
 
 
@@ -362,6 +378,7 @@ _oam_clear:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ oam_size(unsigned char size);
 
 _oam_size:
@@ -474,6 +491,7 @@ _oam_meta_spr:
 	txa
 	ldx #$00
 	rts
+.endif
 
 
 
@@ -496,6 +514,7 @@ _oam_hide_rest:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ ppu_wait_frame(void);
 
 _ppu_wait_frame:
@@ -520,6 +539,7 @@ _ppu_wait_frame:
 @3:
 
 	rts
+.endif
 
 
 
@@ -538,6 +558,7 @@ _ppu_wait_nmi:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ vram_unrle(const unsigned char *data);
 
 _vram_unrle:
@@ -591,6 +612,7 @@ _vram_unrle:
 @4:
 
 	rts
+.endif
 
 
 
@@ -635,6 +657,7 @@ _scroll:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;;void __fastcall__ split(unsigned int x,unsigned int y);
 
 _split:
@@ -667,6 +690,7 @@ _split:
 	sta PPU_CTRL
 
 	rts
+.endif
 
 
 
@@ -707,6 +731,7 @@ _bank_bg:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ vram_read(unsigned char *dst,unsigned int size);
 
 _vram_read:
@@ -744,6 +769,7 @@ _vram_read:
 	bne @1
 
 	rts
+.endif
 
 
 
@@ -785,6 +811,7 @@ _vram_write:
 
 
 
+.ifdef USE_FAMITONE
 ;void __fastcall__ music_play(unsigned char song);
 
 _music_play=FamiToneMusicPlay
@@ -832,6 +859,7 @@ _sample_play=FamiToneSamplePlay
 .else
 _sample_play:
 	rts
+.endif
 .endif
 
 
@@ -885,6 +913,7 @@ _pad_poll:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;unsigned char __fastcall__ pad_trigger(unsigned char pad);
 
 _pad_trigger:
@@ -967,6 +996,7 @@ _set_rand:
 	stx <RAND_SEED+1
 
 	rts
+.endif
 
 
 
@@ -1117,6 +1147,7 @@ _vram_fill:
 
 
 
+.ifdef USE_NESLIB_EXTRAS
 ;void __fastcall__ vram_inc(unsigned char n);
 
 _vram_inc:
@@ -1203,6 +1234,7 @@ _delay:
 	bne @1
 
 	rts
+.endif
 
 
 
@@ -1240,4 +1272,6 @@ palBrightTable8:
 	.byte $30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30
 	.byte $30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30,$30
 
+.ifdef USE_FAMITONE
 	.include "famitone2.sinc"
+.endif

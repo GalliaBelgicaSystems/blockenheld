@@ -1,5 +1,5 @@
 /*
- * BlocksHeld (Apotris NES Port) — Ultra-fast O(1) Incremental 6502 CPU Bot.
+ * Blockenheld (Apotris NES Port) — Ultra-fast O(1) Incremental 6502 CPU Bot.
  *
  * Inspired by Apotris source/bot.cpp (GNU AGPL v3, see ../LICENSE).
  * Precomputes column top-Y heights (10 bytes) & row fill counts (20 bytes) ONCE

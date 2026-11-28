@@ -242,7 +242,9 @@ detectNTSC:
 
 	jmp _main			;no parameters
 
+.ifdef USE_NESLIB_EXTRAS
 	.include "display.sinc"
+.endif
 
 	.include "neslib.sinc"
 

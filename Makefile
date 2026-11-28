@@ -1,6 +1,6 @@
 CC      = cl65
 CFLAGS  = -C nes.cfg -t nes -O -Cl -I .
-OUT     = build/BlocksHeld.nes
+OUT     = build/Blockenheld.nes
 CHR     = assets/tiles.chr
 
 SRC = src/main.c crt0.s

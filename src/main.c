@@ -1,5 +1,5 @@
 /*
- * BlocksHeld — NES port of Apotris (Kaartenheld Universe)
+ * Blockenheld — NES port of Apotris (Kaartenheld Universe)
  * 1P Modes + VS CPU Bot + 2P Local Versus
  *
  * Based on Apotris (https://gitea.com/akouzoukos/apotris, https://apotris.com)
@@ -46,14 +46,20 @@
 #define MODE_GAMEOVER 5
 #define MODE_CREDITS  6
 #define MODE_SCORES   7
+#define MODE_OPTIONS  8
 
 #define GMODE_MARATHON 0
 #define GMODE_SPRINT   1
 #define GMODE_ULTRA    2
 #define GMODE_DIG      3
-#define GMODE_VS_CPU   4
-#define GMODE_VS_2P    5
-#define GMODE_COUNT    6
+#define GMODE_CHEESE   4
+#define GMODE_MASTER   5
+#define GMODE_INVIS    6
+#define GMODE_4WIDE    7
+#define GMODE_GAUNTLET 8
+#define GMODE_VS_CPU   9
+#define GMODE_VS_2P    10
+#define GMODE_COUNT    11
 
 #define SPLASH_FRAMES    150
 #define SPRINT_GOAL      40
@@ -69,6 +75,9 @@
 #define CALLOUT_TS_MINI 5
 #define CALLOUT_B2B     6
 #define CALLOUT_PC      7
+#define CALLOUT_SPIN    8
+#define CALLOUT_ZONE    9
+#define CALLOUT_OCTO    10
 
 /* Well origins in nametable tiles (interior 10x20 area, aligned to 16x16 attr cells!) */
 #define SOLO_X   10
@@ -177,9 +186,9 @@ static unsigned char clock_sub;   /* 0..59 frames */
 static unsigned int  clock_secs;  /* elapsed or remaining seconds */
 static unsigned char dig_left;
 
-/* Persistent High Scores / Records (kept in RAM + mirrored to battery SRAM $6000) */
+/* Persistent High Scores + Handling Options (mirrored to battery SRAM $6000) */
 typedef struct {
-    unsigned char magic[4]; /* 'E','B','D','1' */
+    unsigned char magic[4]; /* 'B','K','H','2' */
     unsigned long best_marathon;
     unsigned int  best_marathon_lines;
     unsigned int  best_sprint_secs; /* 0xFFFF = none */
@@ -187,11 +196,41 @@ typedef struct {
     unsigned int  best_dig_secs;    /* 0xFFFF = none */
     unsigned int  cpu_wins;
     unsigned int  cpu_games;
+    unsigned int  best_cheese;
+    unsigned int  gauntlet_clears;
+    unsigned char opt_theme;   /* 0=Parchment, 1=Forest, 2=Castle, 3=Dungeon */
+    unsigned char opt_das;     /* 6..12 frames (default 8) */
+    unsigned char opt_arr;     /* 1..3 frames (default 2) */
+    unsigned char opt_ghost;   /* 0=OFF, 1=ON */
+    unsigned char opt_allspin; /* 0=OFF, 1=ON */
+    unsigned char opt_zone;    /* 0=OFF, 1=ON */
+    unsigned char opt_sets;    /* 0=FT1, 1=FT3, 2=FT5 */
+    unsigned char opt_hdcp;    /* 0..6 P1 starting garbage rows in 2P VS */
     unsigned char checksum;
 } Records;
 
+/* Extended runtime state placed in WRAM $6080 (zero internal RAM cost!) */
+typedef struct {
+    unsigned char shake_tmr;
+    unsigned char danger;
+    unsigned char opt_sel;
+    unsigned char opt_dirty;
+    unsigned char zone_meter;     /* 0..16 */
+    unsigned char zone_tmr;       /* >0 while Zone active */
+    unsigned char zone_lines;     /* stacked rows in Zone */
+    unsigned char gauntlet_stage; /* 0=SLIME, 1=GOBLIN, 2=MIMIC, 3=BOSS */
+    unsigned char match_over;     /* 1 = set winner or gauntlet complete */
+    unsigned int  run_frames;
+    unsigned int  p1_pieces;
+    unsigned char pps10;          /* PPS * 10 (e.g. 24 -> "2.4") */
+    unsigned char best_combo;
+    unsigned char irs_pad;        /* current controller state for IRS/IHS */
+} ExtState;
+
 #define SRAM_RECORDS ((volatile unsigned char *)0x6000)
-static Records rec;
+#define EXT          ((ExtState *)0x6080)
+#define REC          (*(Records *)0x6040)
+#define rec          REC
 
 /* 16-bit xorshift PRNG with Apotris-style input entropy mixing */
 static unsigned int rng_state = 0xACE1u;
@@ -204,25 +243,18 @@ static const unsigned char palette_splash[16] = {
     0x30, 0x16, 0x12, 0x0F
 };
 
-/* Background Palettes
- * BG Pal 0: Text & Apotris Cyan Frame (Black, DkGray shadow, Cyan, White)
- * BG Pal 1: Locked Playfield Blocks   (Black, DkBlue grid, SkyBlue, White)
- * BG Pal 2: Garbage Meter & Danger    (Black, DkRed, BrightRed, Orange)
- * BG Pal 3: Accent Headers & Callouts (Black, DkGreen, Green, Yellow)
- */
-/* Kaartenheld-inspired NES Palettes (Parchment UI + Dark Obsidian Well):
- * Universal BG (0x37): Warm Parchment Cream (#F1CF91 / #DFBD8D)
- * Pal 0 (UI/Frame):   Parchment, Espresso Ink(0x07), Warm Wood(0x17), Gold(0x27)
- * Pal 1 (Crimson):    Parchment, Deep Crimson(0x06), Heart Red(0x16), Gold(0x27)
- * Pal 2 (Dark Well):  Ivory(0x37), Obsidian(0x0F), Castle Stone(0x00), Ice/Mithril(0x2C)
- * Pal 3 (Forest):     Parchment, Dark Forest(0x0A), Slime/Grass(0x1A), Gold(0x27)
- */
-static const unsigned char palette_bg[16] = {
-    0x37, 0x07, 0x17, 0x27,
-    0x37, 0x06, 0x16, 0x27,
-    0x37, 0x0F, 0x00, 0x2C,
-    0x37, 0x0A, 0x1A, 0x27
+/* 4 Kaartenheld Biome Palettes (Parchment, Forest, Castle, Dungeon — 16 B each!) */
+static const unsigned char palette_themes[4][16] = {
+    /* 0: PARCHMNT — warm parchment cream, espresso/wood/gold, crimson, obsidian/mithril well */
+    { 0x37, 0x07, 0x17, 0x27,  0x37, 0x06, 0x16, 0x27,  0x37, 0x0F, 0x00, 0x2C,  0x37, 0x0A, 0x1A, 0x27 },
+    /* 1: FOREST   — pale moss leaf, wood/gold, fire crimson, obsidian/emerald well */
+    { 0x3A, 0x07, 0x17, 0x27,  0x3A, 0x06, 0x16, 0x27,  0x3A, 0x0F, 0x0A, 0x2A,  0x3A, 0x0A, 0x1A, 0x28 },
+    /* 2: CASTLE   — castle stone light, charcoal/stone/gold, royal curtain, obsidian/mithril */
+    { 0x30, 0x0F, 0x00, 0x27,  0x30, 0x06, 0x16, 0x27,  0x30, 0x0F, 0x00, 0x21,  0x30, 0x02, 0x12, 0x27 },
+    /* 3: DUNGEON  — dark underground obsidian, bone ivory ink, wood/gold, amber locked blocks */
+    { 0x0F, 0x37, 0x17, 0x27,  0x0F, 0x26, 0x16, 0x27,  0x0F, 0x0F, 0x00, 0x27,  0x0F, 0x2A, 0x1A, 0x38 }
 };
+#define palette_bg (palette_themes[rec.opt_theme & 3])
 
 /* Sprite Palettes mapped to Kaartenheld palette.txt element ramps:
  * Pal 0: Mage Blue(J=0x11), Ice Cyan(I=0x2C), White(0x30)
@@ -237,7 +269,7 @@ static const unsigned char palette_spr[16] = {
     0x37, 0x10, 0x16, 0x30
 };
 
-static const char callout_str[8][7] = {
+static const char callout_str[11][7] = {
     "      ",
     "DOUBLE",
     "TRIPLE",
@@ -245,7 +277,10 @@ static const char callout_str[8][7] = {
     "T-SPIN",
     "T-MINI",
     "B2B!! ",
-    "P.CLR!"
+    "P.CLR!",
+    "SPIN! ",
+    "ZONE!!",
+    "OCTO!!"
 };
 
 static const char gmode_names[GMODE_COUNT][11] = {
@@ -253,15 +288,24 @@ static const char gmode_names[GMODE_COUNT][11] = {
     "40L SPRINT",
     "2M ULTRA  ",
     "DIG MODE  ",
+    "CHEESE DIG",
+    "MASTER 20G",
+    "INVISIBLE ",
+    "4-WIDE REN",
+    "GAUNTLET  ",
     "VS CPU BOT",
     "2P VERSUS "
 };
 
-static const char solo_headers[4][19] = {
-    "BLOCKSHELD - SOLO ",
+static const char solo_headers[8][19] = {
+    "BLOCKENHELD - SOLO",
     "40-LINE SPRINT    ",
     "2-MINUTE ULTRA    ",
-    "DIG GARBAGE MODE  "
+    "DIG GARBAGE MODE  ",
+    "ENDLESS CHEESE DIG",
+    "MASTER 20G MODE   ",
+    "INVISIBLE PHANTOM ",
+    "4-WIDE COMBO TRAIN"
 };
 
 static const char bgm_names[3][8] = {
@@ -275,6 +319,21 @@ static const char bot_names[3][5] = {
     "MED ",
     "HARD"
 };
+
+static const char theme_names[4][9] = {
+    "PARCHMNT",
+    "FOREST  ",
+    "CASTLE  ",
+    "DUNGEON "
+};
+
+/* Kaartenheld Dungeon Gauntlet: 4 monsters (Slime -> Goblin -> Mimic -> Boss) */
+static const char boss_tag[4][4] = { "SLM", "GOB", "MIM", "BOS" };
+static const char boss_stage_lbl[4][5] = { "STG1", "STG2", "STG3", "BOSS" };
+static const unsigned char boss_ai[4]    = { 0, 1, 1, 2 }; /* EASY, MED, MED, HARD */
+static const unsigned char boss_delay[4] = { 70, 55, 40, 30 };
+static const unsigned char boss_messy[4] = { 0, 0, 1, 1 };
+static const unsigned char set_goals[3]  = { 1, 3, 5 };
 
 /* ---------- Nametable & Attribute Helpers ---------- */
 
@@ -455,17 +514,38 @@ static unsigned char rec_calc_cksum(const unsigned char *raw) {
 static void rec_save_sram(void) {
     unsigned char i;
     const unsigned char *src = (const unsigned char *)&rec;
-    rec.magic[0] = 'E'; rec.magic[1] = 'B'; rec.magic[2] = 'D'; rec.magic[3] = '1';
+    rec.magic[0] = 'B'; rec.magic[1] = 'K'; rec.magic[2] = 'H'; rec.magic[3] = '2';
     rec.checksum = rec_calc_cksum(src);
     for (i = 0; i < (unsigned char)sizeof(Records); i++) {
         SRAM_RECORDS[i] = src[i];
     }
 }
 
+static void rec_init_opts(void) {
+    rec.opt_theme = 0;
+    rec.opt_das = APO_DAS;
+    rec.opt_arr = APO_ARR;
+    rec.opt_ghost = 1;
+    rec.opt_allspin = 0;
+    rec.opt_zone = 1;
+    rec.opt_sets = 0;
+    rec.opt_hdcp = 0;
+}
+
 static void rec_reset_all(void) {
+    unsigned char t = rec.opt_theme, d = rec.opt_das, a = rec.opt_arr;
+    unsigned char g = rec.opt_ghost, s = rec.opt_allspin, z = rec.opt_zone;
+    unsigned char st = rec.opt_sets, h = rec.opt_hdcp;
     memset(&rec, 0, sizeof(Records));
     rec.best_sprint_secs = 0xFFFFu;
     rec.best_dig_secs = 0xFFFFu;
+    if (d >= 6 && d <= 12) {
+        rec.opt_theme = t; rec.opt_das = d; rec.opt_arr = a;
+        rec.opt_ghost = g; rec.opt_allspin = s; rec.opt_zone = z;
+        rec.opt_sets = st; rec.opt_hdcp = h;
+    } else {
+        rec_init_opts();
+    }
     rec_save_sram();
 }
 
@@ -474,20 +554,38 @@ static void rec_load_sram(void) {
     for (i = 0; i < (unsigned char)sizeof(Records); i++) {
         vram_buf[i] = SRAM_RECORDS[i];
     }
-    if (vram_buf[0] == 'E' && vram_buf[1] == 'B' && vram_buf[2] == 'D' && vram_buf[3] == '1' &&
+    if (vram_buf[0] == 'B' && vram_buf[1] == 'K' && vram_buf[2] == 'H' && vram_buf[3] == '2' &&
         vram_buf[sizeof(Records) - 1] == rec_calc_cksum(vram_buf)) {
         memcpy(&rec, vram_buf, sizeof(Records));
+        if (rec.opt_das < 6 || rec.opt_das > 12) rec_init_opts();
     } else {
+        rec.opt_das = 0;
         rec_reset_all();
     }
+}
+
+static void calc_pps(void) {
+    unsigned int num, den;
+    unsigned char res = 0;
+    den = (EXT->run_frames < 60u) ? 60u : EXT->run_frames;
+    /* pps10 = (p1_pieces * 600) / run_frames; scale down by 8 to keep 16-bit */
+    num = (unsigned int)(EXT->p1_pieces * 75u);
+    den = (unsigned int)(den >> 3);
+    if (den == 0) den = 1;
+    while (num >= den && res < 99) {
+        num -= den;
+        res++;
+    }
+    EXT->pps10 = res;
 }
 
 static void rec_record_finish(void) {
     unsigned char changed = 0;
     new_record = 0;
+    calc_pps();
 
     if (prev_mode == MODE_SOLO) {
-        if (game_mode == GMODE_MARATHON) {
+        if (game_mode == GMODE_MARATHON || game_mode == GMODE_MASTER || game_mode == GMODE_INVIS) {
             if (p1.score > rec.best_marathon) {
                 rec.best_marathon = p1.score;
                 new_record = 1;
@@ -515,6 +613,12 @@ static void rec_record_finish(void) {
                 new_record = 1;
                 changed = 1;
             }
+        } else if (game_mode == GMODE_CHEESE) {
+            if (p1.lines > rec.best_cheese) {
+                rec.best_cheese = p1.lines;
+                new_record = 1;
+                changed = 1;
+            }
         }
     } else if (game_mode == GMODE_VS_CPU) {
         if (rec.cpu_games < 999u) rec.cpu_games++;
@@ -522,6 +626,10 @@ static void rec_record_finish(void) {
             rec.cpu_wins++;
             new_record = 1;
         }
+        changed = 1;
+    } else if (game_mode == GMODE_GAUNTLET && winner == 1 && EXT->gauntlet_stage >= 3) {
+        if (rec.gauntlet_clears < 999u) rec.gauntlet_clears++;
+        new_record = 1;
         changed = 1;
     }
 
@@ -610,7 +718,7 @@ static unsigned char count_garbage_rows(Player *p) {
     return cnt;
 }
 
-/* Fill bottom rows with messy garbage (Apotris Dig Mode) */
+/* Fill bottom rows with messy garbage (Dig / Cheese / 2P Handicap) */
 static void fill_dig_garbage(Player *p, unsigned char rows) {
     unsigned char r, x, hole, prev_hole = 255;
     for (r = (unsigned char)(H - rows); r < H; r++) {
@@ -626,11 +734,98 @@ static void fill_dig_garbage(Player *p, unsigned char rows) {
     dig_left = rows;
 }
 
+static void shift_well_up(unsigned char *g) {
+    unsigned char r;
+    for (r = 0; r < H - 1; r++) {
+        memcpy(&g[row_off[r]], &g[row_off[r + 1]], W);
+    }
+}
+
+/* Push 1 messy garbage row up from bottom (Cheese Dig survival) */
+static void push_messy_row(Player *p) {
+    unsigned char x, hole = rnd8(W);
+    for (x = 0; x < W; x++) if (p->grid[x] != EMPTY) p->over = 1;
+    shift_well_up(p->grid);
+    for (x = 0; x < W; x++) p->grid[row_off[H - 1] + x] = (x == hole) ? EMPTY : GARBAGE;
+}
+
+/* Fill outer columns 0..2 and 7..9 for 4-Wide Combo Trainer */
+static void fill_4wide_walls(Player *p) {
+    unsigned char r, ro;
+    for (r = 0; r < H; r++) {
+        ro = row_off[r];
+        p->grid[ro + 0] = GARBAGE; p->grid[ro + 1] = GARBAGE; p->grid[ro + 2] = GARBAGE;
+        p->grid[ro + 7] = GARBAGE; p->grid[ro + 8] = GARBAGE; p->grid[ro + 9] = GARBAGE;
+    }
+}
+
+/* Check if top 4 rows have blocks -> Danger / Panic state (fast 40-byte scan on lock!) */
+static void update_danger_state(void) {
+    unsigned char i, d = 0;
+    if (game_mode != GMODE_4WIDE) {
+        for (i = 0; i < 40; i++) {
+            if (p1.grid[i] != EMPTY) { d = 1; break; }
+            if (mode == MODE_VERSUS && p2.grid[i] != EMPTY) { d = 1; break; }
+        }
+    }
+    EXT->danger = d;
+    bgm_fast = d;
+}
+
+/* Release stacked Zone rows (Tetris Effect Zone burst!) */
+static void zone_release(void) {
+    unsigned char zl = EXT->zone_lines;
+    unsigned char r;
+    EXT->zone_tmr = 0;
+    EXT->zone_lines = 0;
+    if (zl == 0) {
+        p1.dirty_hud = 1;
+        return;
+    }
+    for (r = (unsigned char)(H - 1); r >= zl; r--) {
+        memcpy(&p1.grid[row_off[r]], &p1.grid[row_off[r - zl]], W);
+    }
+    for (r = 0; r < zl; r++) {
+        memset(&p1.grid[row_off[r]], EMPTY, W);
+    }
+    mark_all_rows_dirty(&p1);
+    p1.lines += zl;
+    p1.score += (unsigned long)zl * 400ul * (unsigned long)p1.level;
+    p1.callout_id = (zl >= 8) ? CALLOUT_OCTO : CALLOUT_ZONE;
+    p1.callout_tmr = 90;
+    p1.over = 0;
+    p1.dirty_hud = 1;
+    EXT->shake_tmr = 10;
+    sfx_trigger(SFX_QUAD);
+    update_danger_state();
+}
+
 /* ---------- Core Apotris Block Engine ---------- */
+
+static unsigned char try_rotate(unsigned char cw);
 
 static void spawn_piece(void) {
     unsigned char t = pop_next_piece();
-    signed char py = (t == PIECE_I) ? -1 : 0;
+    unsigned char ip = EXT->irs_pad;
+    signed char py;
+
+    /* IHS (Initial Hold System): hold SELECT on spawn to pre-swap */
+    if ((ip & PAD_SELECT) && zp_p->can_hold) {
+        if (zp_p->held == 255) {
+            zp_p->held = t;
+            t = pop_next_piece();
+        } else {
+            unsigned char tmp = zp_p->held;
+            zp_p->held = t;
+            t = tmp;
+        }
+        zp_p->can_hold = 0;
+        sfx_trigger(SFX_HOLD);
+    } else {
+        zp_p->can_hold = 1;
+    }
+
+    py = (t == PIECE_I) ? -1 : 0;
     zp_p->type = t;
     zp_p->rot = 0;
     zp_p->x = 3;
@@ -639,18 +834,21 @@ static void spawn_piece(void) {
     zp_p->grav_acc = 0;
     zp_p->lock_timer = 0;
     zp_p->lock_moves = APO_LOCK_MOVES;
-    zp_p->can_hold = 1;
     zp_p->last_rot = 0;
     zp_p->last_kick = 0;
     zp_p->piece_seq++;
     zp_p->dirty_hud = 1;
 
+    /* IRS (Initial Rotation System): hold A/B on spawn to pre-rotate */
+    if (ip & PAD_A) try_rotate(1);
+    else if (ip & PAD_B) try_rotate(0);
+
     zp_grid = zp_p->grid;
-    zp_fo_off = sh_off_tbl[t];
-    zp_fo_px = 3;
-    zp_fo_py = py;
+    zp_fo_off = SH_OFF(zp_p->type, zp_p->rot);
+    zp_fo_px = zp_p->x;
+    zp_fo_py = zp_p->y;
     if (fast_collision()) {
-        zp_fo_py = (signed char)(py - 1);
+        zp_fo_py = (signed char)(zp_p->y - 1);
         if (!fast_collision()) {
             zp_p->y = zp_fo_py;
         } else {
@@ -669,9 +867,20 @@ static void init_player(Player *p, unsigned char lvl) {
     p->combo = -1;
     append_bag(p);
     append_bag(p);
-    if (game_mode == GMODE_DIG && p == &p1) {
-        fill_dig_garbage(p, DIG_START_ROWS);
+    if (p == &p1) {
+        if (game_mode == GMODE_DIG || game_mode == GMODE_CHEESE) {
+            fill_dig_garbage(p, DIG_START_ROWS);
+        } else if (game_mode == GMODE_4WIDE) {
+            fill_4wide_walls(p);
+            /* Seed classic 3-cell residual at bottom of 4-wide channel */
+            p->grid[row_off[H - 1] + 3] = 1;
+            p->grid[row_off[H - 1] + 4] = 1;
+            p->grid[row_off[H - 1] + 5] = 1;
+        } else if (game_mode == GMODE_VS_2P && rec.opt_hdcp > 0) {
+            fill_dig_garbage(p, rec.opt_hdcp);
+        }
     }
+    EXT->irs_pad = 0;
     zp_p = p;
     spawn_piece();
     mark_all_rows_dirty(p);
@@ -807,27 +1016,47 @@ static unsigned char check_tspin(Player *p) {
     return 1;
 }
 
-/* Queue incoming garbage (Apotris 60-frame grace timer) */
+/* All-Spin immobile check (Tetr.io / Apotris style): returns 1 if piece cannot move in any direction */
+static unsigned char is_immobile_spin(void) {
+    signed char px = zp_p->x, py = zp_p->y;
+    if (zp_p->type == PIECE_O || !zp_p->last_rot) return 0;
+    zp_grid = zp_p->grid;
+    zp_fo_off = SH_OFF(zp_p->type, zp_p->rot);
+    zp_fo_px = px; zp_fo_py = (signed char)(py - 1); if (!fast_collision()) return 0;
+    zp_fo_px = px; zp_fo_py = (signed char)(py + 1); if (!fast_collision()) return 0;
+    zp_fo_px = (signed char)(px - 1); zp_fo_py = py; if (!fast_collision()) return 0;
+    zp_fo_px = (signed char)(px + 1); zp_fo_py = py; if (!fast_collision()) return 0;
+    return 1;
+}
+
+static void recalc_garb(Player *p) {
+    unsigned char i, tot = 0;
+    for (i = 0; i < GARB_SLOTS; i++) {
+        unsigned char sum = (unsigned char)(tot + p->garb_amt[i]);
+        tot = (sum > 20) ? 20 : sum;
+    }
+    p->garb_total = tot;
+    p->dirty_garb = 1;
+}
+
+/* Queue incoming garbage (Apotris 60-frame grace timer, or Boss stage timer in Gauntlet) */
 static void queue_garbage(Player *target, unsigned char amt) {
     unsigned char i;
+    unsigned char delay = (game_mode == GMODE_GAUNTLET && target == &p1)
+                        ? boss_delay[EXT->gauntlet_stage & 3] : APO_GARBAGE_DELAY;
     if (amt == 0) return;
     for (i = 0; i < GARB_SLOTS; i++) {
         if (target->garb_amt[i] == 0) {
             target->garb_amt[i] = amt;
-            target->garb_tmr[i] = APO_GARBAGE_DELAY;
+            target->garb_tmr[i] = delay;
             break;
         }
     }
     if (i == GARB_SLOTS) {
-        unsigned int sum = (unsigned int)target->garb_amt[GARB_SLOTS - 1] + (unsigned int)amt;
-        target->garb_amt[GARB_SLOTS - 1] = (sum > 20u) ? 20 : (unsigned char)sum;
+        unsigned char sum = (unsigned char)(target->garb_amt[GARB_SLOTS - 1] + amt);
+        target->garb_amt[GARB_SLOTS - 1] = (sum > 20) ? 20 : sum;
     }
-    target->garb_total = 0;
-    for (i = 0; i < GARB_SLOTS; i++) {
-        unsigned int s = (unsigned int)target->garb_total + (unsigned int)target->garb_amt[i];
-        target->garb_total = (s > 20u) ? 20 : (unsigned char)s;
-    }
-    target->dirty_garb = 1;
+    recalc_garb(target);
     sfx_trigger(SFX_GARBAGE);
 }
 
@@ -844,29 +1073,24 @@ static unsigned char cancel_garbage(Player *p, unsigned char atk) {
             atk = 0;
         }
     }
-    p->garb_total = 0;
-    for (i = 0; i < GARB_SLOTS; i++) {
-        unsigned int s = (unsigned int)p->garb_total + (unsigned int)p->garb_amt[i];
-        p->garb_total = (s > 20u) ? 20 : (unsigned char)s;
-    }
-    p->dirty_garb = 1;
+    recalc_garb(p);
     return atk;
 }
 
 static void apply_ready_garbage(Player *p) {
-    unsigned char i, r, x, hole;
+    unsigned char i, x, hole;
     unsigned char raised = 0;
+    unsigned char messy = (game_mode == GMODE_GAUNTLET && p == &p1) ? boss_messy[EXT->gauntlet_stage & 3] : 0;
 
     for (i = 0; i < GARB_SLOTS && raised < 8; i++) {
         if (p->garb_amt[i] == 0 || p->garb_tmr[i] > 0) continue;
         hole = rnd8(W);
         while (p->garb_amt[i] > 0 && raised < 8) {
+            if (messy) hole = rnd8(W);
             for (x = 0; x < W; x++) {
                 if (p->grid[x] != EMPTY) p->over = 1;
             }
-            for (r = 0; r < H - 1; r++) {
-                memcpy(&p->grid[row_off[r]], &p->grid[row_off[r + 1]], W);
-            }
+            shift_well_up(p->grid);
             for (x = 0; x < W; x++) {
                 p->grid[row_off[H - 1] + x] = (x == hole) ? EMPTY : GARBAGE;
             }
@@ -875,13 +1099,9 @@ static void apply_ready_garbage(Player *p) {
         }
     }
     if (raised > 0) {
-        p->garb_total = 0;
-        for (i = 0; i < GARB_SLOTS; i++) {
-            unsigned int s = (unsigned int)p->garb_total + (unsigned int)p->garb_amt[i];
-            p->garb_total = (s > 20u) ? 20 : (unsigned char)s;
-        }
+        recalc_garb(p);
         mark_all_rows_dirty(p);
-        p->dirty_garb = 1;
+        EXT->shake_tmr = 5;
         sfx_trigger(SFX_GARBAGE);
     }
 }
@@ -909,9 +1129,12 @@ static void finish_line_clear(Player *p) {
         write_y--;
     }
     p->clear_cnt = 0;
+    if (mode == MODE_SOLO && game_mode == GMODE_4WIDE) {
+        fill_4wide_walls(p);
+    }
     mark_all_rows_dirty(p);
 
-    /* Check solo mode victory goals (Sprint / Dig) */
+    /* Check solo mode victory / survival rules (Sprint / Dig / Cheese Dig) */
     if (mode == MODE_SOLO) {
         if (game_mode == GMODE_SPRINT && p->lines >= SPRINT_GOAL) {
             solo_result = 1;
@@ -927,18 +1150,31 @@ static void finish_line_clear(Player *p) {
                 p->over = 1;
                 return;
             }
+        } else if (game_mode == GMODE_CHEESE) {
+            while (count_garbage_rows(p) < 4 && !p->over) {
+                push_messy_row(p);
+            }
+            dig_left = count_garbage_rows(p);
+            p->dirty_hud = 1;
+            if (p->over) return;
         }
     }
+    update_danger_state();
     zp_p = p;
     spawn_piece();
 }
 
 static void lock_piece(unsigned char player_no) {
-    unsigned char i, x, y, tspin, cleared;
+    unsigned char i, x, y, tspin, cleared, allspin = 0;
     unsigned char was_b2b, is_diff, atk, pc;
     unsigned int base_pts;
 
+    if (player_no == 1 && EXT->p1_pieces < 9999u) EXT->p1_pieces++;
+
     tspin = (zp_p->type == PIECE_T && zp_p->last_rot) ? check_tspin(zp_p) : 0;
+    if (tspin == 0 && rec.opt_allspin && zp_p->last_rot) {
+        allspin = is_immobile_spin();
+    }
 
     zp_grid = zp_p->grid;
     zp_dirty = zp_p->dirty_row;
@@ -947,8 +1183,45 @@ static void lock_piece(unsigned char player_no) {
     zp_fo_off = SH_OFF(zp_p->type, zp_p->rot);
     zp_fo_tile = (unsigned char)(zp_p->type + 1);
     cleared = fast_lock_and_scan();
-    if (cleared == 0xFF) { zp_p->over = 1; return; }
+    if (cleared == 0xFF) {
+        if (mode == MODE_SOLO && EXT->zone_tmr > 0) {
+            zone_release();
+            if (!zp_p->over) spawn_piece();
+            return;
+        }
+        zp_p->over = 1;
+        return;
+    }
     zp_p->any_dirty = 1;
+
+    /* Active Zone mode (Solo): sink completed rows to bottom as stacked Zone rows! */
+    if (cleared > 0 && mode == MODE_SOLO && EXT->zone_tmr > 0) {
+        unsigned char wy = H - 1;
+        for (y = H; y > 0; y--) {
+            unsigned char row = (unsigned char)(y - 1);
+            unsigned char skip = 0;
+            for (i = 0; i < cleared; i++) if (zp_clear_rows[i] == row) skip = 1;
+            if (!skip) {
+                if (wy != row) memcpy(&zp_grid[row_off[wy]], &zp_grid[row_off[row]], W);
+                wy--;
+            }
+        }
+        while (1) {
+            memset(&zp_grid[row_off[wy]], EMPTY, W);
+            if (wy == 0) break;
+            wy--;
+        }
+        for (i = 0; i < cleared && EXT->zone_lines < 16; i++) {
+            shift_well_up(zp_grid);
+            memset(&zp_grid[row_off[H - 1]], GARBAGE, W);
+            EXT->zone_lines++;
+        }
+        mark_all_rows_dirty(zp_p);
+        zp_p->dirty_hud = 1;
+        sfx_trigger(SFX_CLEAR);
+        spawn_piece();
+        return;
+    }
 
     /* 95% fast path: no lines cleared */
     if (cleared == 0) {
@@ -966,11 +1239,12 @@ static void lock_piece(unsigned char player_no) {
         zp_p->combo = -1;
         if (zp_p == &p1 || game_mode == GMODE_VS_2P) sfx_trigger(SFX_LOCK);
         if (mode == MODE_VERSUS && zp_p->garb_total > 0) apply_ready_garbage(zp_p);
+        update_danger_state();
         if (!zp_p->over) spawn_piece();
         return;
     }
 
-    is_diff = 0; atk = 0; pc = 1; base_pts = 0;
+    is_diff = 0; atk = 0; pc = (game_mode == GMODE_4WIDE) ? 0 : 1; base_pts = 0;
     for (i = 0; i < cleared; i++) zp_p->clear_rows[i] = zp_clear_rows[i];
     for (y = 0; y < H && pc; y++) {
         unsigned char skip = 0;
@@ -995,6 +1269,11 @@ static void lock_piece(unsigned char player_no) {
         atk = tspin_mini_atk[idx];
         is_diff = 1;
         zp_p->callout_id = CALLOUT_TS_MINI;
+    } else if (allspin) {
+        base_pts = (unsigned int)(line_points[cleared] + 300u);
+        atk = (unsigned char)(line_attack[cleared] + 1);
+        is_diff = 1;
+        zp_p->callout_id = CALLOUT_SPIN;
     } else {
         base_pts = line_points[cleared];
         atk = line_attack[cleared];
@@ -1016,6 +1295,9 @@ static void lock_piece(unsigned char player_no) {
     if (zp_p->combo > 0) {
         base_pts += (unsigned int)zp_p->combo * 50u;
         atk = (unsigned char)(atk + combo_table[(unsigned char)zp_p->combo]);
+        if (player_no == 1 && (unsigned char)zp_p->combo > EXT->best_combo) {
+            EXT->best_combo = (unsigned char)zp_p->combo;
+        }
     }
 
     if (pc) {
@@ -1026,9 +1308,13 @@ static void lock_piece(unsigned char player_no) {
 
     if (mode == MODE_SOLO) {
         zp_p->score += (unsigned long)base_pts * (unsigned long)zp_p->level;
+        if (rec.opt_zone && game_mode != GMODE_4WIDE) {
+            unsigned char zm = (unsigned char)(EXT->zone_meter + (cleared << 1));
+            EXT->zone_meter = (zm > 16) ? 16 : zm;
+        }
     }
     zp_p->lines += cleared;
-    if (game_mode == GMODE_MARATHON || mode == MODE_VERSUS) {
+    if (game_mode == GMODE_MARATHON || game_mode == GMODE_MASTER || game_mode == GMODE_INVIS || mode == MODE_VERSUS) {
         unsigned char new_lvl = (unsigned char)(start_level + (unsigned char)(zp_p->lines / 10u));
         if (new_lvl > 19) new_lvl = 19;
         if (new_lvl > zp_p->level) zp_p->level = new_lvl;
@@ -1041,6 +1327,8 @@ static void lock_piece(unsigned char player_no) {
         atk = cancel_garbage(zp_p, atk);
         if (atk > 0) queue_garbage(other, atk);
     }
+
+    if (is_diff || pc) EXT->shake_tmr = 6;
 
     zp_p->clear_cnt = cleared;
     zp_p->clear_timer = APO_CLEAR_FLASH;
@@ -1072,7 +1360,21 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
 
     zp_p = p;
     if (zp_p->over) return;
+    EXT->irs_pad = (player_no == 1 || game_mode == GMODE_VS_2P) ? pad : 0;
     if (pressed && player_no == 1) seed_entropy(pad);
+
+    /* Zone activation (Solo): SELECT + DOWN when meter >= 8 */
+    if (mode == MODE_SOLO && player_no == 1 && rec.opt_zone &&
+        EXT->zone_tmr == 0 && EXT->zone_meter >= 8 &&
+        (pad & PAD_SELECT) && (pressed & PAD_DOWN)) {
+        EXT->zone_tmr = (unsigned char)(EXT->zone_meter * 15u);
+        EXT->zone_meter = 0;
+        EXT->zone_lines = 0;
+        EXT->shake_tmr = 5;
+        zp_p->dirty_hud = 1;
+        sfx_trigger(SFX_GO);
+        return;
+    }
 
     if (zp_p->callout_tmr > 0) {
         zp_p->callout_tmr--;
@@ -1114,11 +1416,11 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
         } else if (dir == 0) {
             zp_p->das_dir = 0; zp_p->das_timer = 0; zp_p->arr_timer = 0;
         } else if (dir == zp_p->das_dir) {
-            if (zp_p->das_timer < APO_DAS) {
+            if (zp_p->das_timer < rec.opt_das) {
                 zp_p->das_timer++;
             } else {
                 zp_p->arr_timer++;
-                if (zp_p->arr_timer >= APO_ARR) {
+                if (zp_p->arr_timer >= rec.opt_arr) {
                     zp_p->arr_timer = 0;
                     moved |= try_shift(dir);
                 }
@@ -1146,7 +1448,7 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
         return;
     }
 
-    /* Gravity & Soft Drop (DOWN) */
+    /* Gravity & Soft Drop (DOWN) — frozen during active Zone, instant 20G in Master mode */
     if (pad & PAD_DOWN) {
         zp_p->sdf_timer++;
         if (zp_p->sdf_timer >= APO_SFR) {
@@ -1163,6 +1465,19 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
                     zp_p->lock_moves = APO_LOCK_MOVES;
                 }
                 zp_p->lock_timer = 0;
+            }
+        }
+    } else if (mode == MODE_SOLO && EXT->zone_tmr > 0) {
+        zp_p->sdf_timer = 0;
+        zp_p->grav_acc = 0;
+    } else if (mode == MODE_SOLO && game_mode == GMODE_MASTER) {
+        zp_p->sdf_timer = 0;
+        if (zp_p->y < zp_p->ghost_y) {
+            zp_p->y = zp_p->ghost_y;
+            zp_p->last_rot = 0;
+            if (zp_p->y > zp_p->lowest_y) {
+                zp_p->lowest_y = zp_p->y;
+                zp_p->lock_moves = APO_LOCK_MOVES;
             }
         }
     } else {
@@ -1187,10 +1502,13 @@ static void update_player(Player *p, unsigned char pad, unsigned char old, unsig
         }
     }
 
-    /* Grounded Lock Delay: 30 frames (Apotris extended placement) */
-    if (zp_p->y == zp_p->ghost_y) {
+    /* Grounded Lock Delay: paused in Zone; shrinks 30f->15f in Master 20G */
+    if (zp_p->y == zp_p->ghost_y && !(mode == MODE_SOLO && EXT->zone_tmr > 0)) {
+        unsigned char lock_lim = (mode == MODE_SOLO && game_mode == GMODE_MASTER)
+                               ? ((zp_p->level >= 15) ? 15 : (unsigned char)(30 - zp_p->level))
+                               : APO_LOCK_DELAY;
         zp_p->lock_timer++;
-        if (zp_p->lock_timer >= APO_LOCK_DELAY) {
+        if (zp_p->lock_timer >= lock_lim) {
             lock_piece(player_no);
         }
     } else {
@@ -1249,43 +1567,62 @@ static void setup_splash_screen(void) {
     splash_timer = 0;
 }
 
-static void setup_menu_screen(void) {
-    unsigned char x;
-    bgm_stop();
+static void begin_screen_off(unsigned char stop_bgm) {
+    if (stop_bgm) bgm_stop();
     set_vram_update(NULL);
     oam_clear();
     ppu_off();
-
     pal_bg(palette_bg);
     pal_spr(palette_spr);
     pal_bright(4);
-
     vram_adr(NAMETABLE_A);
     vram_fill(TILE_EMPTY, 32 * 30);
-
     attr_clear(0);
-    attr_rect(6, 2, 20, 2, 1);    /* BLOCKSHELD in Kaartenheld Crimson */
+}
+
+static void draw_divider_off(unsigned char x, unsigned char y, unsigned char len) {
+    vram_adr(nt_addr(x, y));
+    while (len--) vram_put(TILE_DIVIDER);
+}
+
+static void put_u16_off(unsigned char x, unsigned char y, unsigned int v, unsigned char d) {
+    char b[6];
+    fmt_u16(v, b, d);
+    b[d] = 0;
+    text_off(x, y, b);
+}
+
+static void put_time_off(unsigned char x, unsigned char y, unsigned int s) {
+    char b[6];
+    if (s == 0xFFFFu) { text_off(x, y, "--:--"); return; }
+    fmt_time(s, b);
+    b[5] = 0;
+    text_off(x, y, b);
+}
+
+static void setup_menu_screen(void) {
+    begin_screen_off(1);
+
+    attr_rect(6, 2, 20, 2, 1);    /* BLOCKENHELD in Kaartenheld Crimson */
     attr_rect(6, 4, 20, 2, 3);    /* A KAARTENHELD TALE in Forest Green */
-    attr_rect(4, 8, 24, 10, 0);   /* Menu items in Espresso on Parchment */
+    attr_rect(4, 8, 24, 12, 0);   /* Menu items in Espresso on Parchment */
     attr_rect(4, 20, 24, 4, 3);   /* Controls in Forest Green */
     attr_rect(4, 25, 24, 2, 1);   /* Gallia Belgica Systems in Crimson */
     attr_flush_off();
 
-    text_off(11, 3, "BLOCKSHELD");
+    text_off(10, 3, "BLOCKENHELD");
     text_off(7, 5, "A KAARTENHELD TALE");
-
-    vram_adr(nt_addr(6, 7));
-    for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
+    draw_divider_off(6, 7, 20);
 
     text_off(6, 9,  "  MODE:  MARATHON  ");
     text_off(6, 11, "  LEVEL: 01        ");
     text_off(6, 13, "  MUSIC: BATTLE    ");
     text_off(6, 15, "  START GAME");
-    text_off(6, 16, "  HIGH SCORES");
-    text_off(6, 17, "  CREDITS");
+    text_off(6, 16, "  OPTIONS");
+    text_off(6, 17, "  HIGH SCORES");
+    text_off(6, 18, "  CREDITS");
 
-    vram_adr(nt_addr(4, 19));
-    for (x = 0; x < 24; x++) vram_put(TILE_DIVIDER);
+    draw_divider_off(4, 20, 24);
 
     text_off(5, 21, "L/R:MOVE   DN:SOFT");
     text_off(5, 22, "UP:DROP    A/B:ROT");
@@ -1297,22 +1634,65 @@ static void setup_menu_screen(void) {
     menu_dirty = 1;
 }
 
+static void setup_options_screen(void) {
+    begin_screen_off(1);
+
+    attr_rect(6, 2, 20, 2, 1);    /* OPTIONS in Crimson */
+    attr_rect(4, 6, 24, 16, 0);   /* Settings in Espresso */
+    attr_rect(4, 24, 24, 4, 3);   /* Controls footer in Forest Green */
+    attr_flush_off();
+
+    text_off(12, 3, "OPTIONS");
+    draw_divider_off(6, 5, 20);
+
+    text_off(6, 7,  "  THEME:");
+    text_off(6, 9,  "  DAS:");
+    text_off(6, 11, "  ARR:");
+    text_off(6, 13, "  GHOST:");
+    text_off(6, 15, "  ALLSPIN:");
+    text_off(6, 17, "  ZONE:");
+    text_off(6, 19, "  VS SETS:");
+    text_off(6, 21, "  VS HDCP:");
+
+    draw_divider_off(4, 23, 24);
+    text_off(5, 25, "L/R:EDIT  STA/B:BACK");
+
+    ppu_on_all();
+    EXT->opt_dirty = 1;
+}
+
+static void update_options_vbuf(void) {
+    static const unsigned char opt_y[8] = { 7, 9, 11, 13, 15, 17, 19, 21 };
+    unsigned char i;
+    char buf[4];
+    if (!EXT->opt_dirty) return;
+
+    if (EXT->opt_dirty == 1) {
+        for (i = 0; i < 8; i++) {
+            vbuf_str(6, opt_y[i], (EXT->opt_sel == i) ? "\x12" : " ", 1);
+        }
+        vbuf_str(17, 7, theme_names[rec.opt_theme & 3], 8);
+        fmt_u16(rec.opt_das, buf, 2);
+        vbuf_str(17, 9, buf, 2);
+        fmt_u16(rec.opt_arr, buf, 1);
+        vbuf_str(17, 11, buf, 1);
+        EXT->opt_dirty = 2;
+    } else {
+        vbuf_str(17, 13, rec.opt_ghost   ? "ON " : "OFF", 3);
+        vbuf_str(17, 15, rec.opt_allspin ? "ON " : "OFF", 3);
+        vbuf_str(17, 17, rec.opt_zone    ? "ON " : "OFF", 3);
+        buf[0] = 'F'; buf[1] = 'T'; buf[2] = (char)('0' + set_goals[rec.opt_sets % 3]);
+        vbuf_str(17, 19, buf, 3);
+        buf[0] = (char)('0' + rec.opt_hdcp); buf[1] = 'R';
+        vbuf_str(17, 21, buf, 2);
+        EXT->opt_dirty = 0;
+    }
+}
+
 static void setup_scores_screen(void) {
-    unsigned char x;
     char buf[8];
-    bgm_stop();
-    set_vram_update(NULL);
-    oam_clear();
-    ppu_off();
+    begin_screen_off(1);
 
-    pal_bg(palette_bg);
-    pal_spr(palette_spr);
-    pal_bright(4);
-
-    vram_adr(NAMETABLE_A);
-    vram_fill(TILE_EMPTY, 32 * 30);
-
-    attr_clear(0);
     attr_rect(6, 2, 20, 2, 1);    /* HIGH SCORES header in Kaartenheld Crimson */
     attr_rect(2, 6, 28, 16, 0);   /* Records in Espresso on Parchment */
     attr_rect(2, 10, 28, 2, 3);   /* Sprint accent in Forest Green */
@@ -1321,97 +1701,59 @@ static void setup_scores_screen(void) {
     attr_flush_off();
 
     text_off(10, 3, "HIGH SCORES");
-    vram_adr(nt_addr(6, 5));
-    for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
+    draw_divider_off(6, 5, 20);
 
-    /* Marathon */
     text_off(4, 7, "1P MARATHON");
     text_off(6, 8, "SCR:");
-    fmt_u32(rec.best_marathon, buf, 6);
-    buf[6] = 0;
+    fmt_u32(rec.best_marathon, buf, 6); buf[6] = 0;
     text_off(10, 8, buf);
     text_off(18, 8, "L:");
-    fmt_u16(rec.best_marathon_lines, buf, 4);
-    buf[4] = 0;
-    text_off(20, 8, buf);
+    put_u16_off(20, 8, rec.best_marathon_lines, 4);
 
-    /* 40-Line Sprint */
     text_off(4, 10, "40-LINE SPRINT");
     text_off(6, 11, "BEST TIME: ");
-    if (rec.best_sprint_secs == 0xFFFFu) {
-        text_off(17, 11, "--:--");
-    } else {
-        fmt_time(rec.best_sprint_secs, buf);
-        buf[5] = 0;
-        text_off(17, 11, buf);
-    }
+    put_time_off(17, 11, rec.best_sprint_secs);
 
-    /* 2-Minute Ultra */
     text_off(4, 13, "2-MINUTE ULTRA");
     text_off(6, 14, "BEST SCR:  ");
-    fmt_u32(rec.best_ultra, buf, 6);
-    buf[6] = 0;
+    fmt_u32(rec.best_ultra, buf, 6); buf[6] = 0;
     text_off(17, 14, buf);
 
-    /* Dig Mode */
     text_off(4, 16, "DIG GARBAGE MODE");
     text_off(6, 17, "BEST TIME: ");
-    if (rec.best_dig_secs == 0xFFFFu) {
-        text_off(17, 17, "--:--");
-    } else {
-        fmt_time(rec.best_dig_secs, buf);
-        buf[5] = 0;
-        text_off(17, 17, buf);
-    }
+    put_time_off(17, 17, rec.best_dig_secs);
 
-    /* VS CPU Bot */
-    text_off(4, 19, "VS CPU BOT");
-    text_off(6, 20, "WINS: ");
-    fmt_u16(rec.cpu_wins, buf, 3);
-    buf[3] = 0;
-    text_off(12, 20, buf);
-    text_off(16, 20, "/ ");
-    fmt_u16(rec.cpu_games, buf, 3);
-    buf[3] = 0;
-    text_off(18, 20, buf);
+    text_off(4, 19, "CPU:");
+    put_u16_off(8, 19, rec.cpu_wins, 3);
+    text_off(11, 19, "/");
+    put_u16_off(12, 19, rec.cpu_games, 3);
+    text_off(17, 19, "GAUNT:");
+    put_u16_off(23, 19, rec.gauntlet_clears, 3);
 
-    vram_adr(nt_addr(4, 22));
-    for (x = 0; x < 24; x++) vram_put(TILE_DIVIDER);
+    text_off(4, 21, "CHEESE BEST:");
+    put_u16_off(17, 21, rec.best_cheese, 4);
 
-    text_off(8, 24, "SEL+B: RESET");
-    text_off(7, 26, "START/A:  BACK");
+    draw_divider_off(4, 23, 24);
+    text_off(8, 25, "SEL+B: RESET");
+    text_off(7, 27, "START/A:  BACK");
 
     ppu_on_all();
 }
 
 static void setup_credits_screen(void) {
-    unsigned char x;
-    bgm_stop();
-    set_vram_update(NULL);
-    oam_clear();
-    ppu_off();
+    begin_screen_off(1);
 
-    pal_bg(palette_bg);
-    pal_spr(palette_spr);
-    pal_bright(4);
-
-    vram_adr(NAMETABLE_A);
-    vram_fill(TILE_EMPTY, 32 * 30);
-
-    attr_clear(0);
     attr_rect(6, 2, 20, 2, 1);    /* CREDITS in Kaartenheld Crimson */
-    attr_rect(4, 6, 24, 4, 0);    /* BlocksHeld / GBS in Espresso */
+    attr_rect(4, 6, 24, 4, 0);    /* Blockenheld / GBS in Espresso */
     attr_rect(2, 10, 28, 6, 1);   /* Apotris citation in Crimson */
     attr_rect(2, 16, 28, 8, 3);   /* Kaartenheld team & NESLIB in Forest Green */
     attr_rect(6, 24, 20, 4, 0);   /* Press Any Button in Espresso */
     attr_flush_off();
 
     text_off(12, 3, "CREDITS");
+    draw_divider_off(6, 5, 20);
 
-    vram_adr(nt_addr(6, 5));
-    for (x = 0; x < 20; x++) vram_put(TILE_DIVIDER);
-
-    text_off(11, 7, "BLOCKSHELD");
+    text_off(10, 7, "BLOCKENHELD");
     text_off(5, 8, "GALLIA BELGICA SYSTEMS");
 
     text_off(8, 10, "BASED ON APOTRIS");
@@ -1432,18 +1774,8 @@ static void setup_credits_screen(void) {
 }
 
 static void setup_solo_screen(void) {
-    set_vram_update(NULL);
-    oam_clear();
-    ppu_off();
+    begin_screen_off(0);
 
-    pal_bg(palette_bg);
-    pal_spr(palette_spr);
-    pal_bright(4);
-
-    vram_adr(NAMETABLE_A);
-    vram_fill(TILE_EMPTY, 32 * 30);
-
-    attr_clear(0);
     attr_rect(6, 2, 20, 2, 1);    /* Solo mode title in Crimson */
     attr_rect(10, 6, 10, 20, 2);  /* Dark Obsidian well + Mithril locked blocks (exact 16x16 aligned!) */
     attr_rect(2, 4, 6, 2, 3);     /* HOLD label in Forest Green */
@@ -1464,25 +1796,21 @@ static void setup_solo_screen(void) {
     text_off(2, 18, "LEVEL");
 
     text_off(23, 5, "NEXT");
-    if (game_mode == GMODE_MARATHON) text_off(22, 20, "COMBO");
-    else text_off(23, 20, "TIME ");
+    if (game_mode == GMODE_MARATHON || game_mode == GMODE_4WIDE ||
+        game_mode == GMODE_MASTER || game_mode == GMODE_INVIS) {
+        text_off(22, 20, "COMBO");
+    } else {
+        text_off(23, 20, "TIME ");
+    }
+    if (rec.opt_zone && game_mode != GMODE_4WIDE) {
+        text_off(22, 23, "ZONE");
+    }
 
     ppu_on_all();
 }
 
 static void setup_versus_screen(void) {
-    set_vram_update(NULL);
-    oam_clear();
-    ppu_off();
-
-    pal_bg(palette_bg);
-    pal_spr(palette_spr);
-    pal_bright(4);
-
-    vram_adr(NAMETABLE_A);
-    vram_fill(TILE_EMPTY, 32 * 30);
-
-    attr_clear(0);
+    begin_screen_off(0);
     attr_rect(2, 0, 10, 2, 3);    /* P1 HOLD/NEXT labels in Forest Green */
     attr_rect(20, 0, 10, 2, 3);   /* P2 HOLD/NEXT labels in Forest Green */
     attr_rect(14, 0, 4, 2, 1);    /* VS badge in Crimson */
@@ -1495,7 +1823,8 @@ static void setup_versus_screen(void) {
 
     text_off(2, 1, "HOLD");
     text_off(8, 1, "NEXT");
-    text_off(15, 1, "VS");
+    if (game_mode == GMODE_GAUNTLET) text_off(14, 1, boss_stage_lbl[EXT->gauntlet_stage & 3]);
+    else text_off(15, 1, "VS");
     text_off(20, 1, "HOLD");
     text_off(26, 1, "NEXT");
 
@@ -1505,10 +1834,19 @@ static void setup_versus_screen(void) {
     draw_garb_meter_off(18, VS_Y);
 
     text_off(15, 8, "P1");
-    text_off(15, 11, (game_mode == GMODE_VS_CPU) ? "AI" : "P2");
+    if (game_mode == GMODE_GAUNTLET) {
+        text_off(14, 11, boss_tag[EXT->gauntlet_stage & 3]);
+    } else {
+        text_off(15, 11, (game_mode == GMODE_VS_CPU) ? "AI" : "P2");
+    }
 
     text_off(2, 27, "P1 L:000");
-    text_off(20, 27, (game_mode == GMODE_VS_CPU) ? "AI L:000" : "P2 L:000");
+    if (game_mode == GMODE_GAUNTLET) {
+        text_off(19, 27, boss_tag[EXT->gauntlet_stage & 3]);
+        text_off(23, 27, "L:000");
+    } else {
+        text_off(20, 27, (game_mode == GMODE_VS_CPU) ? "AI L:000" : "P2 L:000");
+    }
 
     ppu_on_all();
 }
@@ -1557,6 +1895,15 @@ static void flush_dirty_rows(Player *p, unsigned char wx, unsigned char wy, unsi
             for (x = 0; x < W; x++) *dst++ = ft;
             vram_len = (unsigned char)(vram_len + 13);
             still_dirty = 1;
+        } else if (mode == MODE_SOLO && game_mode == GMODE_INVIS && p->clear_timer == 0) {
+            /* Invisible Phantom mode: locked blocks hide behind TILE_GRID until cleared */
+            dst = &vram_buf[vram_len];
+            *dst++ = zp_vhi;
+            *dst++ = zp_vlo;
+            *dst++ = W;
+            for (x = 0; x < W; x++) *dst++ = TILE_GRID;
+            vram_len = (unsigned char)(vram_len + 13);
+            p->dirty_row[r] = 0;
         } else {
             zp_grid = &p->grid[row_off[r]];
             fast_flush_row();
@@ -1612,7 +1959,8 @@ static void flush_solo_hud(void) {
 
         vbuf_str(2, 22, callout_str[p1.callout_id], 6);
 
-        if (game_mode == GMODE_MARATHON) {
+        if (game_mode == GMODE_MARATHON || game_mode == GMODE_4WIDE ||
+            game_mode == GMODE_MASTER || game_mode == GMODE_INVIS) {
             if (p1.combo > 0) {
                 num[0] = 'x';
                 fmt_u16((unsigned int)p1.combo, num + 1, 2);
@@ -1623,6 +1971,17 @@ static void flush_solo_hud(void) {
         } else {
             fmt_time(clock_secs, num);
             vbuf_str(22, 21, num, 5);
+        }
+        if (rec.opt_zone && game_mode != GMODE_4WIDE) {
+            if (EXT->zone_tmr > 0) {
+                vbuf_str(22, 24, "ACTV!", 5);
+            } else if (EXT->zone_meter >= 8) {
+                vbuf_str(22, 24, "RDY! ", 5);
+            } else {
+                fmt_u16((unsigned int)EXT->zone_meter * 6u, num, 2);
+                num[2] = '%'; num[3] = ' '; num[4] = ' ';
+                vbuf_str(22, 24, num, 5);
+            }
         }
         p1.dirty_hud = 3;
     } else if (p1.dirty_hud == 3) {
@@ -1714,8 +2073,8 @@ static void draw_player_sprites(Player *p, unsigned char wx, unsigned char wy) {
     zp_fo_pal = piece_spr_pal[t];
     fast_oam4();
 
-    /* Draw ghost piece only when piece is at least 1 row above floor */
-    if (zp_p->ghost_y > zp_p->y) {
+    /* Draw ghost piece when enabled in Options and piece is above floor */
+    if (rec.opt_ghost && zp_p->ghost_y > zp_p->y) {
         zp_fo_py = zp_p->ghost_y;
         zp_fo_tile = TILE_SPR_GHOST;
         zp_fo_pal = 3;
@@ -1743,13 +2102,32 @@ static void draw_sprite_banner(unsigned char sx, unsigned char sy, const char *s
 /* ---------- Mode Transitions ---------- */
 
 static void start_game(void) {
-    unsigned char is_vs = (game_mode == GMODE_VS_CPU || game_mode == GMODE_VS_2P) ? 1 : 0;
+    unsigned char is_vs = (game_mode >= GMODE_GAUNTLET) ? 1 : 0;
     seed_entropy((unsigned char)(pad1 ^ frame_cnt));
     solo_result = 0;
     clock_sub = 0;
     clock_secs = (game_mode == GMODE_ULTRA) ? ULTRA_SECS : 0u;
     countdown_tmr = COUNTDOWN_START;
+    EXT->shake_tmr = 0;
+    EXT->danger = 0;
+    EXT->zone_meter = 0;
+    EXT->zone_tmr = 0;
+    EXT->zone_lines = 0;
+    EXT->run_frames = 0;
+    EXT->p1_pieces = 0;
+    EXT->pps10 = 0;
+    EXT->best_combo = 0;
+    if (EXT->match_over) {
+        EXT->match_over = 0;
+        wins1 = 0;
+        wins2 = 0;
+        EXT->gauntlet_stage = 0;
+    }
+    if (game_mode == GMODE_GAUNTLET) {
+        bot_level = boss_ai[EXT->gauntlet_stage & 3];
+    }
     bgm_stop();
+    bgm_fast = 0;
     bot_reset();
 
     init_player(&p1, start_level);
@@ -1766,21 +2144,23 @@ static void start_game(void) {
 }
 
 static void update_menu_vbuf(void) {
+    static const unsigned char menu_y[7] = { 9, 11, 13, 15, 16, 17, 18 };
+    unsigned char i;
     char num[4];
     if (!menu_dirty) return;
     /* Kaartenheld pointing-hand cursor (TILE_CURSOR = 0x12) */
-    vbuf_str(6, 9,  (menu_choice == 0) ? "\x12" : " ", 1);
-    vbuf_str(6, 11, (menu_choice == 1) ? "\x12" : " ", 1);
-    vbuf_str(6, 13, (menu_choice == 2) ? "\x12" : " ", 1);
-    vbuf_str(6, 15, (menu_choice == 3) ? "\x12" : " ", 1);
-    vbuf_str(6, 16, (menu_choice == 4) ? "\x12" : " ", 1);
-    vbuf_str(6, 17, (menu_choice == 5) ? "\x12" : " ", 1);
+    for (i = 0; i < 7; i++) {
+        vbuf_str(6, menu_y[i], (menu_choice == i) ? "\x12" : " ", 1);
+    }
 
     vbuf_str(15, 9, gmode_names[game_mode], 10);
 
     if (game_mode == GMODE_VS_CPU) {
         vbuf_str(8, 11, "BOT:   ", 7);
         vbuf_str(15, 11, bot_names[bot_level], 4);
+    } else if (game_mode == GMODE_GAUNTLET) {
+        vbuf_str(8, 11, "STAGE: ", 7);
+        vbuf_str(15, 11, boss_stage_lbl[EXT->gauntlet_stage & 3], 4);
     } else {
         vbuf_str(8, 11, "LEVEL: ", 7);
         fmt_u16(start_level, num, 2);
@@ -1803,13 +2183,26 @@ void main(void) {
 
     wins1 = 0;
     wins2 = 0;
+    memset(EXT, 0, sizeof(ExtState));
     rec_load_sram();
+    pal_bg(palette_bg);
     mode = MODE_SPLASH;
     setup_splash_screen();
 
     while (1) {
         ppu_wait_nmi();
         frame_cnt++;
+        /* Hardware PPU Y-scroll impact shake (zero CPU cost!) */
+        if (EXT->shake_tmr > 0) {
+            EXT->shake_tmr--;
+            scroll(0, (EXT->shake_tmr & 1) ? 2 : 0);
+        } else {
+            scroll(0, 0);
+        }
+        /* Subtle Danger / Panic crimson border pulse when stack reaches top 4 rows */
+        if (mode == MODE_SOLO || mode == MODE_VERSUS) {
+            pal_col(2, (EXT->danger && (frame_cnt & 8)) ? 0x16 : palette_bg[2]);
+        }
         sfx_update();
 
         set_vram_update(NULL);
@@ -1842,11 +2235,11 @@ void main(void) {
         } else if (mode == MODE_MENU) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
             if (pr1 & PAD_UP) {
-                menu_choice = (menu_choice == 0) ? 5 : (unsigned char)(menu_choice - 1);
+                menu_choice = (menu_choice == 0) ? 6 : (unsigned char)(menu_choice - 1);
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & PAD_DOWN) {
-                menu_choice = (menu_choice == 5) ? 0 : (unsigned char)(menu_choice + 1);
+                menu_choice = (menu_choice == 6) ? 0 : (unsigned char)(menu_choice + 1);
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);
             } else if (pr1 & (PAD_LEFT | PAD_RIGHT)) {
@@ -1855,12 +2248,17 @@ void main(void) {
                     if (right) game_mode = (game_mode + 1 >= GMODE_COUNT) ? 0 : (unsigned char)(game_mode + 1);
                     else game_mode = (game_mode == 0) ? (GMODE_COUNT - 1) : (unsigned char)(game_mode - 1);
                     wins1 = 0; wins2 = 0;
+                    EXT->gauntlet_stage = 0;
+                    EXT->match_over = 0;
                     menu_dirty = 1;
                     sfx_trigger(SFX_MENU);
                 } else if (menu_choice == 1) {
                     if (game_mode == GMODE_VS_CPU) {
                         if (right) bot_level = (bot_level >= 2) ? 0 : (unsigned char)(bot_level + 1);
                         else bot_level = (bot_level == 0) ? 2 : (unsigned char)(bot_level - 1);
+                    } else if (game_mode == GMODE_GAUNTLET) {
+                        if (right) EXT->gauntlet_stage = (unsigned char)((EXT->gauntlet_stage + 1) & 3);
+                        else EXT->gauntlet_stage = (unsigned char)((EXT->gauntlet_stage + 3) & 3);
                     } else {
                         if (right) { if (start_level < 15) start_level++; }
                         else { if (start_level > 1) start_level--; }
@@ -1875,10 +2273,15 @@ void main(void) {
                 }
             } else if (pr1 & (PAD_START | PAD_A)) {
                 if (menu_choice == 4) {
+                    mode = MODE_OPTIONS;
+                    EXT->opt_sel = 0;
+                    setup_options_screen();
+                    sfx_trigger(SFX_MENU);
+                } else if (menu_choice == 5) {
                     mode = MODE_SCORES;
                     setup_scores_screen();
                     sfx_trigger(SFX_MENU);
-                } else if (menu_choice == 5) {
+                } else if (menu_choice == 6) {
                     mode = MODE_CREDITS;
                     setup_credits_screen();
                     sfx_trigger(SFX_MENU);
@@ -1888,6 +2291,51 @@ void main(void) {
             }
             if (mode == MODE_MENU) {
                 update_menu_vbuf();
+            }
+        } else if (mode == MODE_OPTIONS) {
+            unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
+            if (pr1 & PAD_UP) {
+                EXT->opt_sel = (EXT->opt_sel == 0) ? 7 : (unsigned char)(EXT->opt_sel - 1);
+                EXT->opt_dirty = 1;
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & PAD_DOWN) {
+                EXT->opt_sel = (EXT->opt_sel >= 7) ? 0 : (unsigned char)(EXT->opt_sel + 1);
+                EXT->opt_dirty = 1;
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & (PAD_LEFT | PAD_RIGHT)) {
+                unsigned char r = (pr1 & PAD_RIGHT) ? 1 : 0;
+                switch (EXT->opt_sel) {
+                    case 0:
+                        rec.opt_theme = (unsigned char)((rec.opt_theme + (r ? 1 : 3)) & 3);
+                        pal_bg(palette_bg);
+                        break;
+                    case 1:
+                        if (r) { if (rec.opt_das < 12) rec.opt_das++; }
+                        else   { if (rec.opt_das > 6)  rec.opt_das--; }
+                        break;
+                    case 2:
+                        if (r) { if (rec.opt_arr < 3) rec.opt_arr++; }
+                        else   { if (rec.opt_arr > 1) rec.opt_arr--; }
+                        break;
+                    case 3: rec.opt_ghost   ^= 1; break;
+                    case 4: rec.opt_allspin ^= 1; break;
+                    case 5: rec.opt_zone    ^= 1; break;
+                    case 6: rec.opt_sets = (unsigned char)((rec.opt_sets + (r ? 1 : 2)) % 3); break;
+                    case 7:
+                        if (r) { if (rec.opt_hdcp < 6) rec.opt_hdcp++; }
+                        else   { if (rec.opt_hdcp > 0) rec.opt_hdcp--; }
+                        break;
+                }
+                rec_save_sram();
+                EXT->opt_dirty = 1;
+                sfx_trigger(SFX_MENU);
+            } else if (pr1 & (PAD_START | PAD_B | PAD_A)) {
+                mode = MODE_MENU;
+                setup_menu_screen();
+                sfx_trigger(SFX_MENU);
+            }
+            if (mode == MODE_OPTIONS) {
+                update_options_vbuf();
             }
         } else if (mode == MODE_SCORES) {
             unsigned char pr1 = (unsigned char)(pad1 & (unsigned char)~old1);
@@ -1921,14 +2369,30 @@ void main(void) {
                     bgm_start(bgm_choice);
                 }
                 countdown_tmr--;
+            } else if ((pad1 & PAD_SELECT) && (pr1 & PAD_START)) {
+                /* Instant Quick-Restart (SELECT + START) */
+                start_game();
+                sfx_trigger(SFX_MENU);
+                continue;
             } else if ((pr1 & PAD_START) || (game_mode == GMODE_VS_2P && (pr2 & PAD_START))) {
                 prev_mode = mode;
                 mode = MODE_PAUSE;
                 bgm_pause(1);
                 sfx_trigger(SFX_MENU);
             } else {
-                /* Solo timer for Sprint / Ultra / Dig */
-                if (mode == MODE_SOLO && game_mode != GMODE_MARATHON) {
+                if (EXT->run_frames < 60000u) EXT->run_frames++;
+
+                /* Active Zone countdown in Solo */
+                if (mode == MODE_SOLO && EXT->zone_tmr > 0) {
+                    EXT->zone_tmr--;
+                    if (EXT->zone_tmr == 0) {
+                        zone_release();
+                    }
+                }
+
+                /* Solo timer for Sprint / Ultra / Dig / Cheese */
+                if (mode == MODE_SOLO && (game_mode == GMODE_SPRINT || game_mode == GMODE_ULTRA ||
+                                          game_mode == GMODE_DIG || game_mode == GMODE_CHEESE)) {
                     clock_sub++;
                     if (clock_sub >= 60) {
                         clock_sub = 0;
@@ -1951,7 +2415,7 @@ void main(void) {
                     unsigned char p2_seq = p2.piece_seq;
                     update_player(&p1, pad1, old1, 1);
                     if (mode == MODE_VERSUS) {
-                        if (game_mode == GMODE_VS_CPU) {
+                        if (game_mode == GMODE_VS_CPU || game_mode == GMODE_GAUNTLET) {
                             /* Never stack bot AI with P1 lock or idle bag refill on the same frame */
                             if (p1.piece_seq != p1_seq || p1.bag_count <= 7 || p2.bag_count <= 7) {
                                 pad2 = 0;
@@ -1971,7 +2435,11 @@ void main(void) {
                 if (p1.over || (mode == MODE_VERSUS && p2.over)) {
                     prev_mode = mode;
                     bgm_stop();
+                    bgm_fast = 0;
+                    EXT->danger = 0;
+                    pal_col(2, palette_bg[2]);
                     if (mode == MODE_VERSUS) {
+                        unsigned char goal = set_goals[rec.opt_sets % 3];
                         if (p1.over && p2.over) {
                             winner = 0;
                         } else if (p1.over) {
@@ -1980,6 +2448,12 @@ void main(void) {
                         } else {
                             winner = 1;
                             if (wins1 < 99) wins1++;
+                        }
+                        if (game_mode == GMODE_GAUNTLET) {
+                            if (winner == 1 && EXT->gauntlet_stage >= 3) EXT->match_over = 1;
+                            else if (winner == 2) EXT->match_over = 1;
+                        } else if (goal > 1 && (wins1 >= goal || wins2 >= goal)) {
+                            EXT->match_over = 1;
                         }
                         p1.dirty_hud = 1;
                         p2.dirty_hud = 1;
@@ -2065,28 +2539,45 @@ void main(void) {
                 flush_solo_hud();
             }
             if (pr1 & PAD_START) {
+                if (game_mode == GMODE_GAUNTLET && winner == 1 && !EXT->match_over) {
+                    EXT->gauntlet_stage++;
+                }
                 start_game();
             } else if (pr1 & PAD_SELECT) {
                 mode = MODE_MENU;
                 setup_menu_screen();
                 sfx_trigger(SFX_MENU);
             } else {
+                char pps_s[8];
                 if (prev_mode == MODE_SOLO) {
-                    if (solo_result == 1)      draw_sprite_banner(104, 87, "CLEAR!",   2);
-                    else if (solo_result == 2) draw_sprite_banner(96,  87, "TIME UP!", 1);
-                    else                       draw_sprite_banner(96,  87, "GAMEOVER", 3);
+                    if (solo_result == 1)      draw_sprite_banner(104, 79, "CLEAR!",   2);
+                    else if (solo_result == 2) draw_sprite_banner(96,  79, "TIME UP!", 1);
+                    else                       draw_sprite_banner(96,  79, "GAMEOVER", 3);
+                } else if (game_mode == GMODE_GAUNTLET) {
+                    if (winner == 1 && EXT->match_over) draw_sprite_banner(96, 79, "DUNGEON!", 2);
+                    else if (winner == 1)               draw_sprite_banner(96, 79, "NEXT FOE", 2);
+                    else                                draw_sprite_banner(96, 79, "DEFEATED", 3);
                 } else if (winner == 1) {
-                    draw_sprite_banner(96,  87, "P1 WINS!", 2);
+                    draw_sprite_banner(96, 79, EXT->match_over ? "P1 CHAMP" : "P1 WINS!", 2);
                 } else if (winner == 2) {
-                    draw_sprite_banner(96,  87, (game_mode == GMODE_VS_CPU) ? "AI WINS!" : "P2 WINS!", 0);
+                    const char *w2 = (game_mode == GMODE_VS_CPU)
+                        ? (EXT->match_over ? "AI CHAMP" : "AI WINS!")
+                        : (EXT->match_over ? "P2 CHAMP" : "P2 WINS!");
+                    draw_sprite_banner(96, 79, w2, 0);
                 } else {
-                    draw_sprite_banner(104, 87, "DRAW!!",   1);
+                    draw_sprite_banner(104, 79, "DRAW!!", 1);
                 }
                 if (new_record) {
-                    draw_sprite_banner(96, 103, "NEWBEST!", 2);
+                    draw_sprite_banner(96, 95, "NEWBEST!", 2);
                 }
-                draw_sprite_banner(96,  119, "STA:PLAY", 1);
-                draw_sprite_banner(96,  135, "SEL:MENU", 3);
+                pps_s[0] = 'P'; pps_s[1] = 'P'; pps_s[2] = 'S'; pps_s[3] = ':';
+                pps_s[4] = (char)('0' + (EXT->pps10 / 10));
+                pps_s[5] = '.';
+                pps_s[6] = (char)('0' + (EXT->pps10 % 10));
+                pps_s[7] = 0;
+                draw_sprite_banner(100, 111, pps_s, 0);
+                draw_sprite_banner(96,  127, "STA:PLAY", 1);
+                draw_sprite_banner(96,  143, "SEL:MENU", 3);
             }
         }
 

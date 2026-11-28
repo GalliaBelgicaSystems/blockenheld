@@ -1,6 +1,6 @@
 build/*
 !build/.gitkeep
-!build/BlocksHeld.nes
+!build/Blockenheld.nes
 *.o
 *.map
 *.sym

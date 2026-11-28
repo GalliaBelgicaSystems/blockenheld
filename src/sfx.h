@@ -1,5 +1,5 @@
 /*
- * BlocksHeld (Apotris NES Port) — NES 2A03 APU SFX + Chiptune BGM driver.
+ * Blockenheld (Apotris NES Port) — NES 2A03 APU SFX + Chiptune BGM driver.
  * License: GNU AGPL v3 (see ../LICENSE).
  *
  * Channel allocation:
@@ -220,6 +220,7 @@ static unsigned char bgm_tick = 0;
 static unsigned char bgm_lead_env = 0;
 static unsigned char bgm_harm_env = 0;
 static unsigned char bgm_drum_env = 0;
+static unsigned char bgm_fast = 0;
 
 static void sfx_init(void) {
     APU_STATUS = 0x0F; /* Enable Pulse 1, Pulse 2, Triangle, Noise */
@@ -266,6 +267,7 @@ static void bgm_start(unsigned char track) {
     bgm_lead_env = 0;
     bgm_harm_env = 0;
     bgm_drum_env = 0;
+    bgm_fast = 0;
     APU_TRI_CTRL = 0x00;
 }
 
@@ -369,8 +371,9 @@ static void bgm_update(void) {
         }
 
         bgm_tick++;
-        if (bgm_tick >= ((bgm_step & 1) ? 10 : 9)) {
-            bgm_tick = 0;
+        {
+            unsigned char lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
+            if (bgm_tick >= lim) bgm_tick = 0;
         }
         return;
     }
@@ -455,132 +458,108 @@ static void bgm_update(void) {
     }
 
     bgm_tick++;
-    if (bgm_tick >= ((bgm_step & 1) ? 8 : 7)) {
-        bgm_tick = 0;
+    {
+        unsigned char lim = (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));
+        if (bgm_tick >= lim) bgm_tick = 0;
     }
 }
 
+/* Table-driven Pulse 1 SFX sequences: {tick, duty_vol (0=end), per_lo, per_hi} */
+static const unsigned char sfx_tone_seq[] = {
+    /* 0: SFX_MOVE */
+    0, 0x74, 0xD0, 0x00,  2, 0, 0, 0,
+    /* 8: SFX_ROTATE */
+    0, 0xB6, 0xB0, 0x00,  2, 0xB4, 0x80, 0x00,  4, 0, 0, 0,
+    /* 20: SFX_HOLD */
+    0, 0xB6, 0x20, 0x01,  3, 0xB5, 0xC0, 0x00,  6, 0, 0, 0,
+    /* 32: SFX_CLEAR */
+    0, 0xB8, 0x10, 0x01,  4, 0xB8, 0xD8, 0x00,  8, 0xB6, 0xA0, 0x00,  13, 0, 0, 0,
+    /* 48: SFX_QUAD */
+    0, 0xB9, 0x10, 0x01,  4, 0xB9, 0xD8, 0x00,  8, 0xB9, 0xA0, 0x00,
+    12, 0xB8, 0x88, 0x00, 18, 0xB4, 0x88, 0x00, 22, 0, 0, 0,
+    /* 72: SFX_MENU */
+    0, 0xB6, 0xA0, 0x00,  3, 0, 0, 0,
+    /* 80: SFX_GAMEOVER */
+    0, 0xB8, 0x60, 0x01,  8, 0xB7, 0xC0, 0x01, 16, 0xB6, 0x40, 0x02,  26, 0, 0, 0,
+    /* 96: SFX_BOOT */
+    0, 0xB7, 0x00, 0x01,  6, 0xB8, 0x80, 0x00, 14, 0xB4, 0x80, 0x00,  20, 0, 0, 0,
+    /* 112: SFX_COUNT */
+    0, 0xB7, 0x52, 0x01,  5, 0, 0, 0,
+    /* 120: SFX_GO */
+    0, 0xB9, 0xA9, 0x00,  5, 0xB8, 0x7E, 0x00, 12, 0, 0, 0,
+    /* 132: SFX_WIN */
+    0, 0xB9, 0xFD, 0x00,  5, 0xB9, 0xD5, 0x00, 10, 0xB9, 0xA9, 0x00,
+    15, 0xB9, 0x7E, 0x00, 25, 0, 0, 0
+};
+static const unsigned char sfx_tone_off[15] = {
+    0xFF, 0, 8, 0xFF, 0xFF, 20, 32, 48, 0xFF, 72, 80, 96, 112, 120, 132
+};
+
 static void sfx_update(void) {
+    unsigned char p, t, v;
+
     bgm_update();
 
     if (sfx_id == 0) return;
 
-    switch (sfx_id) {
-        case SFX_MOVE:
-            if (sfx_tick == 0) sfx_play_tone(0x74, 0x00D0);
-            else if (sfx_tick >= 2) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_ROTATE:
-            if (sfx_tick == 0) sfx_play_tone(0xB6, 0x00B0);
-            else if (sfx_tick == 2) sfx_play_tone(0xB4, 0x0080);
-            else if (sfx_tick >= 4) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_LOCK:
-            if (sfx_tick == 0) {
-                APU_NOISE_VOL = 0x35;
-                APU_NOISE_LO = 0x0B;
-                APU_NOISE_HI = 0x08;
-            } else if (sfx_tick >= 3) {
-                APU_NOISE_VOL = 0x30;
-                sfx_id = 0;
+    if (sfx_id <= SFX_WIN && sfx_tone_off[sfx_id] != 0xFF) {
+        p = sfx_tone_off[sfx_id];
+        for (;;) {
+            t = sfx_tone_seq[p];
+            v = sfx_tone_seq[p + 1];
+            if (v == 0) {
+                if (sfx_tick >= t) {
+                    APU_SQ1_VOL = 0x30;
+                    sfx_id = 0;
+                }
+                break;
             }
-            break;
-
-        case SFX_HARDDROP:
-            if (sfx_tick == 0) {
-                sfx_play_tone(0x77, 0x0220);
-                APU_NOISE_VOL = 0x38;
-                APU_NOISE_LO = 0x0C;
-                APU_NOISE_HI = 0x08;
-            } else if (sfx_tick == 2) {
-                sfx_play_tone(0x74, 0x0320);
-                APU_NOISE_VOL = 0x34;
-            } else if (sfx_tick >= 5) {
-                APU_SQ1_VOL = 0x30;
-                APU_NOISE_VOL = 0x30;
-                sfx_id = 0;
+            if (sfx_tick == t) {
+                APU_SQ1_VOL = v;
+                APU_SQ1_SWEEP = 0x08;
+                APU_SQ1_LO = sfx_tone_seq[p + 2];
+                APU_SQ1_HI = (unsigned char)(sfx_tone_seq[p + 3] | 0x08);
+                break;
             }
-            break;
-
-        case SFX_HOLD:
-            if (sfx_tick == 0) sfx_play_tone(0xB6, 0x0120);
-            else if (sfx_tick == 3) sfx_play_tone(0xB5, 0x00C0);
-            else if (sfx_tick >= 6) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_CLEAR:
-            if (sfx_tick == 0) sfx_play_tone(0xB8, 0x0110);
-            else if (sfx_tick == 4) sfx_play_tone(0xB8, 0x00D8);
-            else if (sfx_tick == 8) sfx_play_tone(0xB6, 0x00A0);
-            else if (sfx_tick >= 13) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_QUAD:
-            if (sfx_tick == 0) sfx_play_tone(0xB9, 0x0110);
-            else if (sfx_tick == 4) sfx_play_tone(0xB9, 0x00D8);
-            else if (sfx_tick == 8) sfx_play_tone(0xB9, 0x00A0);
-            else if (sfx_tick == 12) sfx_play_tone(0xB8, 0x0088);
-            else if (sfx_tick == 18) sfx_play_tone(0xB4, 0x0088);
-            else if (sfx_tick >= 22) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_GARBAGE:
-            if (sfx_tick == 0) {
-                APU_NOISE_VOL = 0x39;
-                APU_NOISE_LO = 0x0E;
-                APU_NOISE_HI = 0x10;
-            } else if (sfx_tick == 5) {
-                APU_NOISE_VOL = 0x35;
-                APU_NOISE_LO = 0x0D;
-            } else if (sfx_tick >= 10) {
-                APU_NOISE_VOL = 0x30;
-                sfx_id = 0;
-            }
-            break;
-
-        case SFX_MENU:
-            if (sfx_tick == 0) sfx_play_tone(0xB6, 0x00A0);
-            else if (sfx_tick >= 3) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_GAMEOVER:
-            if (sfx_tick == 0) sfx_play_tone(0xB8, 0x0160);
-            else if (sfx_tick == 8) sfx_play_tone(0xB7, 0x01C0);
-            else if (sfx_tick == 16) sfx_play_tone(0xB6, 0x0240);
-            else if (sfx_tick >= 26) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_BOOT:
-            if (sfx_tick == 0) sfx_play_tone(0xB7, 0x0100);
-            else if (sfx_tick == 6) sfx_play_tone(0xB8, 0x0080);
-            else if (sfx_tick == 14) sfx_play_tone(0xB4, 0x0080);
-            else if (sfx_tick >= 20) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_COUNT:
-            if (sfx_tick == 0) sfx_play_tone(0xB7, 0x0152);
-            else if (sfx_tick >= 5) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_GO:
-            if (sfx_tick == 0) sfx_play_tone(0xB9, 0x00A9);
-            else if (sfx_tick == 5) sfx_play_tone(0xB8, 0x007E);
-            else if (sfx_tick >= 12) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        case SFX_WIN:
-            if (sfx_tick == 0) sfx_play_tone(0xB9, 0x00FD);
-            else if (sfx_tick == 5) sfx_play_tone(0xB9, 0x00D5);
-            else if (sfx_tick == 10) sfx_play_tone(0xB9, 0x00A9);
-            else if (sfx_tick == 15) sfx_play_tone(0xB9, 0x007E);
-            else if (sfx_tick >= 25) { APU_SQ1_VOL = 0x30; sfx_id = 0; }
-            break;
-
-        default:
+            p += 4;
+        }
+    } else if (sfx_id == SFX_LOCK) {
+        if (sfx_tick == 0) {
+            APU_NOISE_VOL = 0x35;
+            APU_NOISE_LO = 0x0B;
+            APU_NOISE_HI = 0x08;
+        } else if (sfx_tick >= 3) {
+            APU_NOISE_VOL = 0x30;
             sfx_id = 0;
-            break;
+        }
+    } else if (sfx_id == SFX_HARDDROP) {
+        if (sfx_tick == 0) {
+            sfx_play_tone(0x77, 0x0220);
+            APU_NOISE_VOL = 0x38;
+            APU_NOISE_LO = 0x0C;
+            APU_NOISE_HI = 0x08;
+        } else if (sfx_tick == 2) {
+            sfx_play_tone(0x74, 0x0320);
+            APU_NOISE_VOL = 0x34;
+        } else if (sfx_tick >= 5) {
+            APU_SQ1_VOL = 0x30;
+            APU_NOISE_VOL = 0x30;
+            sfx_id = 0;
+        }
+    } else if (sfx_id == SFX_GARBAGE) {
+        if (sfx_tick == 0) {
+            APU_NOISE_VOL = 0x39;
+            APU_NOISE_LO = 0x0E;
+            APU_NOISE_HI = 0x10;
+        } else if (sfx_tick == 5) {
+            APU_NOISE_VOL = 0x35;
+            APU_NOISE_LO = 0x0D;
+        } else if (sfx_tick >= 10) {
+            APU_NOISE_VOL = 0x30;
+            sfx_id = 0;
+        }
+    } else {
+        sfx_id = 0;
     }
 
     if (sfx_id != 0) sfx_tick++;
