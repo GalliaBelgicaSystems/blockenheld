@@ -352,8 +352,12 @@ extern void __fastcall__ fast_qpiece_oam(void);
 extern void __fastcall__ fast_qpiece_pair(unsigned char opt_ghost);
 extern void __fastcall__ fast_flush_qrow(void);
 extern unsigned char __fastcall__ fast_collision(void);
+extern void __fastcall__ fast_shift_up(unsigned char rows);
+extern void __fastcall__ fast_collapse_rows(unsigned char clear_cnt);
 extern void __fastcall__ fast_bot_scan(unsigned char start_row);
 extern signed int __fastcall__ fast_bot_eval(void);
+extern unsigned char __fastcall__ fast_bot_think_step(unsigned char max_r);
+extern unsigned char __fastcall__ fast_bot_act(unsigned char lvl);
 extern void __fastcall__ fast_bot_copy(unsigned char load);
 
 /* Fixed-Bank 3 functions callable from any bank */
@@ -424,7 +428,8 @@ void draw_menu_nav_hints(unsigned char y1);
 void bot_reset_b1(void);
 unsigned char bot_get_pad_b1(Player *p);
 void bot4_reset_b1(void);
-unsigned char bot4_get_pad_b1(unsigned char idx, Player *p, unsigned char allow_think);
+unsigned char bot4_think_tick_b1(unsigned char budget);
+unsigned char bot4_act_pad_b1(unsigned char idx, Player *p);
 
 void setup_4p_setup_b1(void);
 void step_4p_setup_b1(void);

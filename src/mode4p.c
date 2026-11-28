@@ -373,19 +373,40 @@ void draw_4p_frame_b1(void) {
 
 /* ---------- 4P Garbage Targeting (ALL / NEXT / RAND) ---------- */
 
+/* Fast local garbage queue in Bank 1 (avoids 3x cross-bank trampolines on TGT_ALL!) */
+static void fp_queue_garb(unsigned char target, unsigned char amt) {
+    Player *p = fp_ptrs[target];
+    unsigned char i, sum;
+    for (i = 0; i < GARB_SLOTS; i++) {
+        if (p->garb_amt[i] == 0) {
+            p->garb_amt[i] = amt;
+            p->garb_tmr[i] = APO_GARBAGE_DELAY;
+            break;
+        }
+    }
+    if (i == GARB_SLOTS) {
+        sum = (unsigned char)(p->garb_amt[GARB_SLOTS - 1] + amt);
+        p->garb_amt[GARB_SLOTS - 1] = (sum > 20) ? 20 : sum;
+    }
+    sum = (unsigned char)(p->garb_total + amt);
+    p->garb_total = (sum > 20) ? 20 : sum;
+    p->dirty_garb = 1;
+    if (!EXT->fp_is_bot[target]) sfx_trigger(SFX_GARBAGE);
+}
+
 static void send_4p_garbage(unsigned char attacker, unsigned char atk) {
     unsigned char j, target;
     if (atk == 0) return;
 
     if (EXT->fp_target == TGT_ALL) {
         for (j = 0; j < 4; j++) {
-            if (j != attacker && !fp_ptrs[j]->over) queue_garbage(fp_ptrs[j], atk);
+            if (j != attacker && !fp_ptrs[j]->over) fp_queue_garb(j, atk);
         }
     } else if (EXT->fp_target == TGT_NEXT) {
         for (j = 1; j <= 3; j++) {
             target = (unsigned char)((attacker + j) & 3);
             if (!fp_ptrs[target]->over) {
-                queue_garbage(fp_ptrs[target], atk);
+                fp_queue_garb(target, atk);
                 break;
             }
         }
@@ -397,7 +418,7 @@ static void send_4p_garbage(unsigned char attacker, unsigned char atk) {
         }
         if (cnt > 0) {
             target = alive[rnd8(cnt)];
-            queue_garbage(fp_ptrs[target], atk);
+            fp_queue_garb(target, atk);
         }
     }
 }
@@ -434,7 +455,7 @@ void start_4p_game_b1(void) {
 }
 
 void step_4p_game_b1(void) {
-    unsigned char i, alive, last_alive, any_lock = 0, bot_busy = 0;
+    unsigned char i, alive, last_alive, any_lock = 0, moved_cnt = 0;
     unsigned char goal = set_goals[rec.opt_sets % 3];
 
     /* Poll all 4 controllers (Four Score / Famicom 4P Adapter) */
@@ -478,8 +499,8 @@ void step_4p_game_b1(void) {
             seq_before = zp_p4->piece_seq;
             clr_before = zp_p4->clear_timer;
 
-            /* Never stack two 6k-cycle line-clear collapses or natural locks on the same frame! */
-            if (any_lock) {
+            /* Never stack two 6k-cycle line-clear collapses or a collapse with 2 simultaneous moves! */
+            if (any_lock || moved_cnt >= 2) {
                 if (clr_before == 1) {
                     alive++;
                     last_alive = (unsigned char)(i + 1);
@@ -491,17 +512,20 @@ void step_4p_game_b1(void) {
             }
 
             if (EXT->fp_is_bot[i]) {
-                if (any_lock || bot_busy) {
+                /* ALL 4 bots act simultaneously! Only defer a 3rd same-16ms move or move+drop by 1 frame (16ms). */
+                p_in = bot4_act_pad_b1(i, zp_p4);
+                if (p_in && (any_lock ||
+                             (moved_cnt >= 1 && p_in == PAD_UP) ||
+                             (moved_cnt >= 2))) {
                     p_in = 0;
-                } else {
-                    unsigned char allow = (i == EXT->fp_bot_turn && zp_p4->bag_count > 7) ? 1 : 0;
-                    p_in = bot4_get_pad_b1(i, zp_p4, allow);
-                    if (allow || p_in) bot_busy = 1;
+                    bot_ptrs[i]->move_tick = 0;
                 }
+                if (p_in) moved_cnt++;
                 p_old = 0;
             } else {
                 p_in = EXT->fp_pads[i];
                 p_old = EXT->fp_olds[i];
+                if (p_in & (unsigned char)~p_old) moved_cnt++;
             }
 
             update_player(zp_p4, p_in, p_old, (unsigned char)(i + 1));
@@ -517,9 +541,6 @@ void step_4p_game_b1(void) {
                 last_alive = (unsigned char)(i + 1);
             }
         }
-
-        /* Advance round-robin bot thinking slot */
-        EXT->fp_bot_turn = (unsigned char)((EXT->fp_bot_turn + 1) & 3);
 
         if (alive <= 1) {
             prev_mode = MODE_4P;
@@ -541,24 +562,30 @@ void step_4p_game_b1(void) {
         }
     }
 
-    /* Defer VRAM flush on lock/clear frames; at most 1 VRAM task/frame -> locked 60.0 FPS! */
+    /* Adaptive CPU budget for locked 60.0 FPS with 4 simultaneous bots */
     if (!any_lock) {
-        unsigned char fl_sent = 0;
-        for (i = 0; i < 4; i++) {
-            unsigned char idx = (unsigned char)((EXT->fp_flush_turn + i) & 3);
-            if (fp_ptrs[idx]->any_dirty) {
-                fl_sent = flush_4p_well(idx, 1);
-                if (fl_sent) break;
-            }
+        unsigned char fl_sent = 0, did_think = 0;
+        if (countdown_tmr == 0 && moved_cnt < 2) {
+            did_think = bot4_think_tick_b1((moved_cnt == 0) ? 3 : 1);
         }
-        if (fl_sent == 0) {
-            unsigned char hidx = EXT->fp_flush_turn;
-            if (fp_ptrs[hidx]->dirty_garb) flush_4p_garb(hidx);
-            else if (fp_ptrs[hidx]->dirty_hud) flush_4p_hud(hidx);
-        }
-        EXT->fp_flush_turn = (unsigned char)((EXT->fp_flush_turn + 1) & 3);
 
-        if (vram_len == 0 && !bot_busy && countdown_tmr == 0) {
+        if (moved_cnt < 2 && !(moved_cnt == 1 && did_think)) {
+            for (i = 0; i < 4; i++) {
+                unsigned char idx = (unsigned char)((EXT->fp_flush_turn + i) & 3);
+                if (fp_ptrs[idx]->any_dirty) {
+                    fl_sent = flush_4p_well(idx, 1);
+                    if (fl_sent) break;
+                }
+            }
+            if (fl_sent == 0) {
+                unsigned char hidx = EXT->fp_flush_turn;
+                if (fp_ptrs[hidx]->dirty_garb) flush_4p_garb(hidx);
+                else if (fp_ptrs[hidx]->dirty_hud) flush_4p_hud(hidx);
+            }
+            EXT->fp_flush_turn = (unsigned char)((EXT->fp_flush_turn + 1) & 3);
+        }
+
+        if (!did_think && moved_cnt == 0 && vram_len == 0 && countdown_tmr == 0) {
             for (i = 0; i < 4; i++) {
                 if (!fp_ptrs[i]->over && fp_ptrs[i]->bag_count <= 7) {
                     append_bag(fp_ptrs[i]);

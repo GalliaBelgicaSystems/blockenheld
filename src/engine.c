@@ -276,10 +276,8 @@ static void fill_dig_garbage(Player *p, unsigned char rows) {
 }
 
 static void shift_well_up(unsigned char *g) {
-    unsigned char r;
-    for (r = 0; r < H - 1; r++) {
-        memcpy(&g[row_off[r]], &g[row_off[r + 1]], W);
-    }
+    zp_grid = g;
+    fast_shift_up(1);
 }
 
 /* Push 1 messy garbage row up from bottom (Cheese Dig survival) */
@@ -641,27 +639,34 @@ static unsigned char cancel_garbage(Player *p, unsigned char atk) {
 }
 
 static void apply_ready_garbage(Player *p) {
-    unsigned char i, x, hole;
-    unsigned char raised = 0;
+    unsigned char i, r, x, hole, total = 0;
+    unsigned char holes[8];
     unsigned char messy = (game_mode == GMODE_GAUNTLET && p == &p1) ? boss_messy[EXT->gauntlet_stage & 3] : 0;
 
-    for (i = 0; i < GARB_SLOTS && raised < 8; i++) {
+    /* Gather up to 8 ready garbage rows, then shift the entire well up ONCE! */
+    for (i = 0; i < GARB_SLOTS && total < 8; i++) {
         if (p->garb_amt[i] == 0 || p->garb_tmr[i] > 0) continue;
         hole = rnd8(W);
-        while (p->garb_amt[i] > 0 && raised < 8) {
+        while (p->garb_amt[i] > 0 && total < 8) {
             if (messy) hole = rnd8(W);
-            for (x = 0; x < W; x++) {
-                if (p->grid[x] != EMPTY) p->over = 1;
-            }
-            shift_well_up(p->grid);
-            for (x = 0; x < W; x++) {
-                p->grid[row_off[H - 1] + x] = (x == hole) ? EMPTY : GARBAGE;
-            }
+            holes[total] = hole;
+            total++;
             p->garb_amt[i]--;
-            raised++;
         }
     }
-    if (raised > 0) {
+    if (total > 0) {
+        /* Check if any block in top `total` rows gets pushed above the ceiling */
+        unsigned char top_bytes = row_off[total];
+        zp_grid = p->grid;
+        for (x = 0; x < top_bytes; x++) {
+            if (zp_grid[x] != EMPTY) { p->over = 1; break; }
+        }
+        fast_shift_up(total);
+        for (r = 0; r < total; r++) {
+            unsigned char ro = row_off[(unsigned char)(H - total + r)];
+            memset(&zp_grid[ro], GARBAGE, W);
+            zp_grid[(unsigned char)(ro + holes[r])] = EMPTY;
+        }
         recalc_garb(p);
         mark_all_rows_dirty(p);
         EXT->shake_tmr = 5;
@@ -674,27 +679,9 @@ static void apply_ready_garbage(Player *p) {
 }
 
 static void finish_line_clear(Player *p) {
-    unsigned char r, y, write_y;
-    unsigned char is_clear;
-    write_y = H - 1;
-    for (y = H; y > 0; y--) {
-        unsigned char row = (unsigned char)(y - 1);
-        is_clear = 0;
-        for (r = 0; r < p->clear_cnt; r++) {
-            if (p->clear_rows[r] == row) { is_clear = 1; break; }
-        }
-        if (!is_clear) {
-            if (write_y != row) {
-                memcpy(&p->grid[row_off[write_y]], &p->grid[row_off[row]], W);
-            }
-            write_y--;
-        }
-    }
-    while (1) {
-        memset(&p->grid[row_off[write_y]], EMPTY, W);
-        if (write_y == 0) break;
-        write_y--;
-    }
+    zp_grid  = p->grid;
+    zp_dirty = p->clear_rows;
+    fast_collapse_rows(p->clear_cnt);
     p->clear_cnt = 0;
     if (mode == MODE_SOLO && game_mode == GMODE_4WIDE) {
         fill_4wide_walls(p);
@@ -813,10 +800,12 @@ static void lock_piece(unsigned char player_no) {
 
     is_diff = 0; atk = 0; pc = (game_mode == GMODE_4WIDE) ? 0 : 1; base_pts = 0;
     for (i = 0; i < cleared; i++) zp_p->clear_rows[i] = zp_clear_rows[i];
-    for (y = 0; y < H && pc; y++) {
+    /* Scan bottom-up so non-PC clears exit on row 19 in ~150 cycles instead of 12,000! */
+    for (y = H; y > 0 && pc; y--) {
+        unsigned char row = (unsigned char)(y - 1);
         unsigned char skip = 0;
-        unsigned char ro = row_off[y];
-        for (i = 0; i < cleared; i++) if (zp_clear_rows[i] == y) skip = 1;
+        unsigned char ro = row_off[row];
+        for (i = 0; i < cleared; i++) if (zp_clear_rows[i] == row) skip = 1;
         if (skip) continue;
         for (x = 0; x < W; x++) {
             if (zp_grid[ro + x] != EMPTY) { pc = 0; break; }
@@ -973,8 +962,8 @@ void update_player_b2(Player *p, unsigned char pad, unsigned char old, unsigned 
         return;
     }
 
-    /* Horizontal movement (DAS=8 / ARR=2) + Rotation: coalesce update_ghost() to 1 call/frame! */
-    {
+    /* Fast path when no buttons pressed/held: skip DAS/rotate/hold/drop checks (~600 cyc saved/player!) */
+    if (pad || old) {
         unsigned char moved = 0;
         signed char dir = 0;
         if (pad & PAD_LEFT) dir = -1;
@@ -1010,15 +999,17 @@ void update_player_b2(Player *p, unsigned char pad, unsigned char old, unsigned 
             update_ghost_zp();
             on_ground_move();
         }
-    }
 
-    /* Hold: SELECT */
-    if (pressed & PAD_SELECT) hold_piece();
+        /* Hold: SELECT */
+        if (pressed & PAD_SELECT) hold_piece();
 
-    /* Hard Drop: UP */
-    if (pressed & PAD_UP) {
-        hard_drop(player_no);
-        return;
+        /* Hard Drop: UP */
+        if (pressed & PAD_UP) {
+            hard_drop(player_no);
+            return;
+        }
+    } else if (zp_p->das_dir != 0) {
+        zp_p->das_dir = 0; zp_p->das_timer = 0; zp_p->arr_timer = 0;
     }
 
     /* Gravity & Soft Drop (DOWN) — frozen during active Zone, instant 20G in Master mode */
@@ -1076,13 +1067,18 @@ void update_player_b2(Player *p, unsigned char pad, unsigned char old, unsigned 
     }
 
     /* Grounded Lock Delay: paused in Zone; shrinks 30f->15f in Master 20G */
-    if (zp_p->y == zp_p->ghost_y && !(mode == MODE_SOLO && EXT->zone_tmr > 0)) {
-        unsigned char lock_lim = (mode == MODE_SOLO && game_mode == GMODE_MASTER)
-                               ? ((zp_p->level >= 15) ? 15 : (unsigned char)(30 - zp_p->level))
-                               : APO_LOCK_DELAY;
-        zp_p->lock_timer++;
-        if (zp_p->lock_timer >= lock_lim) {
-            lock_piece(player_no);
+    if (zp_p->y == zp_p->ghost_y) {
+        if (mode == MODE_SOLO) {
+            if (EXT->zone_tmr == 0) {
+                unsigned char lock_lim = (game_mode == GMODE_MASTER)
+                                       ? ((zp_p->level >= 15) ? 15 : (unsigned char)(30 - zp_p->level))
+                                       : APO_LOCK_DELAY;
+                zp_p->lock_timer++;
+                if (zp_p->lock_timer >= lock_lim) lock_piece(player_no);
+            }
+        } else {
+            zp_p->lock_timer++;
+            if (zp_p->lock_timer >= APO_LOCK_DELAY) lock_piece(player_no);
         }
     } else {
         zp_p->lock_timer = 0;

@@ -12,7 +12,7 @@ FT_SFX_STREAMS			= 4		;number of sound effects played at once, 1..4
 
 	.export _exit,__STARTUP__:absolute=1
 	.export _mmc1_set_bank
-	.export _fast_oam4,_fast_qpiece_oam,_fast_qpiece_pair,_fast_flush_qrow,_fast_ghost_drop,_fast_flush_row,_fast_collision,_fast_lock_and_scan,_fast_bot_scan,_fast_bot_eval,_fast_bot_copy
+	.export _fast_oam4,_fast_qpiece_oam,_fast_qpiece_pair,_fast_flush_qrow,_fast_ghost_drop,_fast_flush_row,_fast_collision,_fast_lock_and_scan,_fast_shift_up,_fast_collapse_rows,_fast_bot_scan,_fast_bot_eval,_fast_bot_think_step,_fast_bot_act,_fast_bot_copy
 	.import initlib,push0,popa,popax,_main,zerobss,copydata
 	.import _shape_x_flat,_shape_y_flat,_qspr_tbl,_row_off,_cell_to_tile,_vram_buf,_vram_len,_zp_clear_rows,_cur_bot,_bot_col_tmp,_bot_cxs,_bot_cys
 	.importzp _oam_id,_zp_fo_wx,_zp_fo_wy,_zp_fo_px,_zp_fo_py,_zp_fo_tile,_zp_fo_pal,_zp_fo_off,_zp_grid,_zp_dirty,_zp_vhi,_zp_vlo
@@ -343,6 +343,89 @@ _fast_ghost_drop:
 	inx
 	cpx #4
 	bne @prep
+
+	; Fast path when all 4 cells have cy >= 0 (~68 cycles/row vs ~170!)
+	lda <TEMP+4
+	ora <TEMP+5
+	ora <TEMP+6
+	ora <TEMP+7
+	bmi @step
+
+	; Find max_y = max(TEMP+4..7) -> X = 19 - max_y (rows above floor)
+	lda <TEMP+4
+	cmp <TEMP+5
+	bcs @m1
+	lda <TEMP+5
+@m1:
+	cmp <TEMP+6
+	bcs @m2
+	lda <TEMP+6
+@m2:
+	cmp <TEMP+7
+	bcs @m3
+	lda <TEMP+7
+@m3:
+	sta <TEMP+8
+	lda #19
+	sec
+	sbc <TEMP+8
+	beq @fdone
+	bmi @fdone
+	tax                   ; X = remaining rows to floor (1..19)
+
+	; Convert (cx[i], cy[i]) -> flat grid index TEMP+0..3 = row_off[cy[i]] + cx[i]
+	ldy <TEMP+4
+	lda _row_off,y
+	clc
+	adc <TEMP+0
+	sta <TEMP+0
+	ldy <TEMP+5
+	lda _row_off,y
+	clc
+	adc <TEMP+1
+	sta <TEMP+1
+	ldy <TEMP+6
+	lda _row_off,y
+	clc
+	adc <TEMP+2
+	sta <TEMP+2
+	ldy <TEMP+7
+	lda _row_off,y
+	clc
+	adc <TEMP+3
+	sta <TEMP+3
+
+@flp:
+	clc
+	lda <TEMP+0
+	adc #10
+	sta <TEMP+0
+	tay
+	lda (_zp_grid),y
+	bne @fdone
+	lda <TEMP+1
+	adc #10
+	sta <TEMP+1
+	tay
+	lda (_zp_grid),y
+	bne @fdone
+	lda <TEMP+2
+	adc #10
+	sta <TEMP+2
+	tay
+	lda (_zp_grid),y
+	bne @fdone
+	lda <TEMP+3
+	adc #10
+	sta <TEMP+3
+	tay
+	lda (_zp_grid),y
+	bne @fdone
+	inc <_zp_fo_py
+	dex
+	bne @flp
+@fdone:
+	rts
 
 @step:
 	ldx #0
@@ -710,15 +793,15 @@ _fast_flush_qrow:
 	stx _vram_len
 	rts
 
-; Fast 4-row bot grid scanner (~700 cycles for 40 cells!)
-; Input: A = start_row (0,4,8,12,16), zp_grid = &grid[row_off[start_row]]
+; Fast 10-row bot grid scanner (~1,700 cycles for 100 cells -> 2 frames per full board!)
+; Input: A = start_row (0 or 10), zp_grid = &grid[row_off[start_row]]
 ; Updates _cur_bot+10 (top_y[0..9]) and _cur_bot+20 (row_cnt[r])
 _fast_bot_scan:
 	sta <TEMP          ; r = start_row
 	clc
-	adc #4
-	sta <TEMP+1        ; end_r = start_row + 4
-	ldy #0             ; grid index 0..39
+	adc #10
+	sta <TEMP+1        ; end_r = start_row + 10
+	ldy #0             ; grid index 0..99
 @bs_row:
 	lda #0
 	sta <TEMP+2        ; cnt = 0
@@ -950,6 +1033,213 @@ _fast_bot_eval:
 	lda <TEMP+5
 	rts
 
+; Ultra-fast 6502 batch bot placement thinker (~2,600 cycles for 3-4 valid evals!)
+; Inputs: A = max_r (1, 2, or 4), zp_fo_tile = piece type (0..6), zp_fo_pal = valid_budget
+; Updates _cur_bot (phase/cur_rot/cur_x/best_rot/best_x/best_score/move_tick) directly.
+; Returns: A = 1 if finished (phase transitioned to BOT_ACT), 0 if more evals remain.
+_fast_bot_think_step:
+	sta <TEMP+8        ; max_r
+	lda <_zp_fo_pal
+	sta <TEMP+9        ; valid_rem
+	lda #10
+	sta <TEMP+10       ; total iteration cap
+@bt_loop:
+	lda <_zp_fo_tile
+	asl a
+	asl a
+	ora _cur_bot+1     ; (type<<2) | cur_rot
+	asl a
+	asl a
+	sta <_zp_fo_off
+	lda _cur_bot+2     ; cur_x (-2..9)
+	clc
+	adc #2
+	sta <_zp_fo_wx
+	jsr _fast_bot_eval ; A=sc_lo, X=sc_hi ($8AD0 if invalid)
+	cpx #$8A
+	bne @bt_valid
+	cmp #$D0
+	beq @bt_adv
+@bt_valid:
+	dec <TEMP+9        ; valid_rem--
+	sta <TEMP+7        ; sc_lo
+	stx <TEMP+0        ; sc_hi
+	lda _cur_bot+5     ; best_lo
+	cmp <TEMP+7
+	lda _cur_bot+6     ; best_hi
+	sbc <TEMP+0
+	bvc @bt_nv
+	eor #$80
+@bt_nv:
+	bpl @bt_adv        ; best >= sc -> skip
+	lda <TEMP+7
+	sta _cur_bot+5
+	lda <TEMP+0
+	sta _cur_bot+6
+	lda _cur_bot+1
+	sta _cur_bot+3     ; best_rot = cur_rot
+	lda _cur_bot+2
+	sta _cur_bot+4     ; best_x = cur_x
+@bt_adv:
+	inc _cur_bot+2     ; cur_x++
+	lda _cur_bot+2
+	cmp #10
+	bne @bt_chk
+	lda #$FE           ; cur_x = -2
+	sta _cur_bot+2
+	inc _cur_bot+1     ; cur_rot++
+	lda _cur_bot+1
+	cmp <TEMP+8        ; cur_rot >= max_r?
+	bcc @bt_chk
+	lda #3             ; BOT_ACT
+	sta _cur_bot+0
+	lda #0
+	sta _cur_bot+7     ; move_tick = 0
+	lda #1
+	ldx #0
+	rts
+@bt_chk:
+	lda <TEMP+9
+	beq @bt_ret0
+	dec <TEMP+10
+	bne @bt_loop
+@bt_ret0:
+	lda #0
+	ldx #0
+	rts
+
+_bot_delay_tbl:
+	.byte 9, 6, 4
+
+; Ultra-fast zero-copy 6502 bot actuator (~85 cycles/bot -> all 4 bots act simultaneously!)
+; Inputs: A = lvl (0=EASY, 1=MED, 2=HARD), zp_grid = Player*, zp_dirty = BotState*
+; Returns: A = PAD_* button (0 if waiting/not in BOT_ACT), X = 0
+_fast_bot_act:
+	sta <TEMP+2        ; lvl
+	ldy #27
+	lda (_zp_grid),y   ; p->over
+	bne @ba_ret0
+	iny                ; y = 28: p->clear_timer
+	lda (_zp_grid),y
+	bne @ba_ret0
+	ldy #0
+	lda (_zp_dirty),y  ; b->phase
+	cmp #3             ; BOT_ACT?
+	bne @ba_ret0
+	ldy #36
+	lda (_zp_grid),y   ; p->piece_seq
+	ldy #8
+	cmp (_zp_dirty),y  ; b->last_seq
+	bne @ba_ret0
+	ldy #7
+	lda (_zp_dirty),y  ; b->move_tick
+	beq @ba_go
+	sec
+	sbc #1
+	sta (_zp_dirty),y
+@ba_ret0:
+	lda #0
+	ldx #0
+	rts
+@ba_go:
+	ldx <TEMP+2        ; lvl
+	lda _bot_delay_tbl,x
+	sta (_zp_dirty),y  ; b->move_tick = delay
+
+	ldy #5
+	lda (_zp_grid),y   ; p->rot
+	ldy #3
+	cmp (_zp_dirty),y  ; b->best_rot
+	beq @ba_chkx
+	lda #$01           ; PAD_A
+	ldx #0
+	rts
+
+@ba_chkx:
+	ldy #0
+	lda (_zp_grid),y   ; p->x (signed)
+	ldy #4
+	cmp (_zp_dirty),y  ; b->best_x (signed)
+	beq @ba_drop
+	sec
+	sbc (_zp_dirty),y  ; p->x - best_x (signed)
+	bvc @ba_nv
+	eor #$80
+@ba_nv:
+	bmi @ba_right      ; p->x < best_x -> move RIGHT
+	ldy #0
+	lda (_zp_grid),y
+	sec
+	sbc #1
+	sta <_zp_fo_px
+	lda #$40           ; PAD_LEFT
+	bne @ba_try_move
+@ba_right:
+	ldy #0
+	lda (_zp_grid),y
+	clc
+	adc #1
+	sta <_zp_fo_px
+	lda #$80           ; PAD_RIGHT
+@ba_try_move:
+	sta <TEMP+3        ; save desired dir button
+	ldy #1
+	lda (_zp_grid),y
+	sta <_zp_fo_py
+	ldy #4
+	lda (_zp_grid),y   ; p->type
+	asl a
+	asl a
+	sta <TEMP+4
+	iny                ; y = 5: p->rot
+	lda (_zp_grid),y
+	and #3
+	ora <TEMP+4
+	asl a
+	asl a
+	sta <_zp_fo_off
+	lda <_zp_grid
+	clc
+	adc #87            ; offsetof(Player, grid) = 87
+	sta <_zp_grid
+	bcc @ba_noc
+	inc <_zp_grid+1
+@ba_noc:
+	jsr _fast_collision
+	cmp #0
+	bne @ba_ret_up
+	lda <TEMP+3        ; PAD_LEFT or PAD_RIGHT
+	ldx #0
+	rts
+
+@ba_drop:
+	lda <TEMP+2        ; lvl == BOT_EASY?
+	bne @ba_ret_up
+	ldy #3
+	lda (_zp_grid),y   ; ghost_y
+	sec
+	sbc #3
+	sta <TEMP+3
+	ldy #1
+	lda (_zp_grid),y   ; y
+	sec
+	sbc <TEMP+3
+	bvc @ba_nv2
+	eor #$80
+@ba_nv2:
+	bpl @ba_ret_up
+	ldy #7
+	lda #1
+	sta (_zp_dirty),y  ; move_tick = 1
+	lda #$20           ; PAD_DOWN
+	ldx #0
+	rts
+
+@ba_ret_up:
+	lda #$10           ; PAD_UP
+	ldx #0
+	rts
+
 ; Fast 40-byte BotState copy between _cur_bot and (_zp_grid) (~580 cycles!)
 ; Input: A = 0 (save _cur_bot -> (_zp_grid)), A = 1 (load (_zp_grid) -> _cur_bot)
 _fast_bot_copy:
@@ -967,6 +1257,92 @@ _fast_bot_copy:
 	sta _cur_bot,y
 	dey
 	bpl @bc_load
+	rts
+
+; Fast shift_well_up_n: shifts zp_grid up by A rows (1..19) in ONE pass (~2,000 cycles!)
+; Input: A = rows (1..19), zp_grid = p->grid
+_fast_shift_up:
+	tax
+	lda _row_off,x     ; byte offset = rows * 10
+	sta <TEMP+2
+	lda #200
+	sec
+	sbc <TEMP+2        ; count = 200 - rows*10
+	sta <TEMP+3
+	lda <_zp_grid
+	clc
+	adc <TEMP+2
+	sta <TEMP+0
+	lda <_zp_grid+1
+	adc #0
+	sta <TEMP+1
+	ldy #0
+@su_lp:
+	lda (TEMP+0),y
+	sta (_zp_grid),y
+	iny
+	cpy <TEMP+3
+	bne @su_lp
+	rts
+
+; Fast line-clear grid collapse (~2,600 cycles vs ~25,000!)
+; Inputs: A = clear_cnt (1..4), zp_grid = p->grid, zp_dirty = p->clear_rows
+_fast_collapse_rows:
+	sta <TEMP+2        ; clear_cnt
+	lda #19
+	sta <TEMP+3        ; write_y = 19
+	sta <TEMP+4        ; row = 19
+@fc_row:
+	ldy <TEMP+2
+	dey
+	lda <TEMP+4
+@fc_chk:
+	cmp (_zp_dirty),y
+	beq @fc_next
+	dey
+	bpl @fc_chk
+	ldx <TEMP+3
+	cpx <TEMP+4
+	beq @fc_decw
+	ldy <TEMP+4
+	lda <_zp_grid
+	clc
+	adc _row_off,y
+	sta <TEMP+0
+	lda <_zp_grid+1
+	adc #0
+	sta <TEMP+1
+	lda <_zp_grid
+	clc
+	adc _row_off,x
+	sta <TEMP+5
+	lda <_zp_grid+1
+	adc #0
+	sta <TEMP+6
+	ldy #9
+@fc_cp:
+	lda (TEMP+0),y
+	sta (TEMP+5),y
+	dey
+	bpl @fc_cp
+@fc_decw:
+	dec <TEMP+3
+@fc_next:
+	dec <TEMP+4
+	bpl @fc_row
+	lda <TEMP+3
+	bmi @fc_done
+	tay
+	lda _row_off,y
+	clc
+	adc #9
+	tay
+	lda #0
+@fc_clr:
+	sta (_zp_grid),y
+	dey
+	bpl @fc_clr
+@fc_done:
 	rts
 
 ; Switch 16KB MMC1 PRG bank at $8000-$BFFF (A = bank 0..2, bit 4=0 keeps WRAM enabled)
