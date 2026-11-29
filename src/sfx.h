@@ -67,6 +67,9 @@
 #define BGM_TITLE    3
 #define BGM_VICTORY  4
 #define BGM_GAMEOVER 5
+#define BGM_MIMIC_INTRO 6   /* "Mimic_intro.uge": one-shot, chains into BGM_MIMIC */
+#define BGM_MIMIC    7      /* "Mimic.uge": looping Gauntlet STG3 battle theme */
+#define BGM_BOSS     8      /* "Boss fight.uge": looping Gauntlet BOSS theme */
 
 /* Unified NTSC 2A03 chromatic note indices (F3..A5; Triangle sounds 1 oct lower) */
 #define N_REST 0
@@ -100,6 +103,8 @@
 #define N_Gs5  28
 #define N_A5   29
 #define N_HOLD 255
+
+#include "sfx_songs.h"   /* generated: Mimic intro / Mimic / Boss fight row tables */
 
 static const unsigned char note_per_lo[30] = {
     0x00, 0x80, 0x5C, 0x3A, 0x1A, 0xFB, 0xDF, 0xC4,
@@ -286,7 +291,7 @@ static void bgm_start(unsigned char track) {
         bgm_stop();
         return;
     }
-    if (track >= BGM_TITLE) sfx_id = 0;
+    if (track >= BGM_TITLE && track <= BGM_GAMEOVER) sfx_id = 0;
     bgm_playing = 1;
     bgm_order = 0;
     bgm_step = 0;
@@ -327,6 +332,25 @@ static void apu_sq1_note(unsigned char vol, unsigned char note) {
     APU_SQ1_SWEEP = 0x08;
     APU_SQ1_LO = note_per_lo[note];
     APU_SQ1_HI = (unsigned char)(note_per_hi[note] | 0x08);
+}
+
+/* Note output using the generated (wider-range) period table */
+static void sg_note(unsigned char ch, unsigned char vol, unsigned char k) {
+    unsigned char hi = (unsigned char)(sg_per_hi[k] | 0x08);
+    if (ch == 0) {
+        APU_SQ2_VOL = vol; APU_SQ2_SWEEP = 0x08; APU_SQ2_LO = sg_per_lo[k]; APU_SQ2_HI = hi;
+    } else if (ch == 1) {
+        APU_SQ1_VOL = vol; APU_SQ1_SWEEP = 0x08; APU_SQ1_LO = sg_per_lo[k]; APU_SQ1_HI = hi;
+    } else {
+        APU_TRI_CTRL = 0xFF; APU_TRI_LO = sg_per_lo[k]; APU_TRI_HI = hi;
+    }
+}
+
+/* Row lookup in a generated song table (ch: 0 lead, 1 harmony, 2 triangle, 3 noise) */
+static unsigned char sg_row(unsigned char s, unsigned char ch) {
+    unsigned char n = sg_n_tbl[s];
+    unsigned char pat = sg_ord_tbl[s][(unsigned char)(ch * n + bgm_order)];
+    return sg_pat_tbl[s][((unsigned)pat << 6) + bgm_step];
 }
 
 static void bgm_update(void) {
@@ -379,6 +403,43 @@ static void bgm_update(void) {
         } else if (bgm_tick == 5) {
             /* Crisp staccato bass cutoff matching GB NR11 length=48 */
             APU_TRI_CTRL = 0x00;
+        }
+    } else if (bgm_track >= BGM_MIMIC_INTRO) {
+        /* Mimic_intro / Mimic / Boss fight (tempo 6 = 5.625 frames/row) */
+        if (bgm_tick == 0) {
+            unsigned char sg = (unsigned char)(bgm_track - BGM_MIMIC_INTRO);
+            if (sg == 0 && bgm_step >= 9) {   /* intro sting is over: chain into the loop */
+                bgm_start(BGM_MIMIC);
+                return;
+            }
+            lead = sg_row(sg, 0);
+            if (lead == 255) {
+                bgm_lead_env = 0;
+                APU_SQ2_VOL = 0x30;
+            } else if (lead != 0) {
+                sg_note(0, 0x77, (unsigned char)(lead - 1)); /* 25% duty, vol 7 */
+                bgm_lead_env = (bgm_track == BGM_BOSS) ? 18 : (bgm_track == BGM_MIMIC) ? 11 : 12;
+            }
+            harm = sg_row(sg, 1);
+            if (harm != 0 && harm != 255 && sfx_id == 0) {
+                sg_note(1, 0xB6, (unsigned char)(harm - 1));
+                bgm_harm_env = 7;
+            }
+            bass = sg_row(sg, 2);
+            if (bass == 255) APU_TRI_CTRL = 0x00;
+            else if (bass != 0) sg_note(2, 0, (unsigned char)(bass - 1));
+            idx = sg_row(sg, 3);
+            if (idx != 0 && sfx_id == 0) {
+                if (idx == 1) { APU_NOISE_VOL = 0x3A; APU_NOISE_LO = 0x0D; bgm_drum_env = 4; }
+                else          { APU_NOISE_VOL = 0x38; APU_NOISE_LO = 0x06; bgm_drum_env = 5; }
+                APU_NOISE_HI = 0x08;
+            }
+            bgm_step++;
+            if (bgm_step >= 64) {
+                bgm_step = 0;
+                bgm_order++;
+                if (bgm_order >= sg_n_tbl[sg]) bgm_order = 0;
+            }
         }
     } else if (bgm_track == BGM_TITLE) {
         if (bgm_tick == 0) {
@@ -507,7 +568,8 @@ static void bgm_update(void) {
     bgm_tick++;
     {
         unsigned char lim;
-        if (bgm_track == BGM_TYPE_A) lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
+        if (bgm_track >= BGM_MIMIC_INTRO) lim = (unsigned char)((((0xA4 >> (bgm_step & 7)) & 1) ? 5 : 6) - (bgm_fast ? 1 : 0));
+        else if (bgm_track == BGM_TYPE_A) lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
         else if (bgm_track == BGM_TITLE) lim = (unsigned char)((bgm_step & 1) ? 6 : 5);
         else if (bgm_track == BGM_GAMEOVER) lim = (unsigned char)((bgm_step & 1) ? 23 : 22);
         else lim = (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));

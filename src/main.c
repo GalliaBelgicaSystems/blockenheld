@@ -111,6 +111,15 @@ void bgm_start(unsigned char track) {
     unsigned char prev = cur_bank;
     bank_switch(0); bgm_start_b0(track); bank_switch(prev);
 }
+/* Gauntlet stage music: STG3 Mimic = intro sting then loop, BOSS = boss theme */
+static unsigned char gauntlet_bgm(void) {
+    if (game_mode == GMODE_GAUNTLET && bgm_choice != BGM_OFF) {
+        unsigned char st = (unsigned char)(EXT->gauntlet_stage & 3);
+        if (st == 2) return BGM_MIMIC_INTRO;
+        if (st == 3) return BGM_BOSS;
+    }
+    return bgm_choice;
+}
 void bgm_pause(unsigned char paused) {
     unsigned char prev = cur_bank;
     bank_switch(0); bgm_pause_b0(paused); bank_switch(prev);
@@ -244,8 +253,8 @@ const char theme_names[4][9] = {
     "DUNGEON "
 };
 
-/* Kaartenheld Dungeon Gauntlet: 4 monsters (Slime -> Goblin -> Mimic -> Boss) */
-const char boss_tag[4][4] = { "SLM", "GOB", "MIM", "BOS" };
+/* Kaartenheld Dungeon Gauntlet: 4 monsters (Slime -> Kobold -> Mimic -> Boss) */
+const char boss_tag[4][4] = { "SLM", "KOB", "MIM", "BOS" };
 const char boss_stage_lbl[4][5] = { "STG1", "STG2", "STG3", "BOSS" };
 const unsigned char boss_ai[4]    = { 0, 1, 1, 2 };
 const unsigned char boss_delay[4] = { 70, 55, 40, 30 };
@@ -924,7 +933,7 @@ void main(void) {
                     sfx_trigger(SFX_COUNT);
                 } else if (countdown_tmr == 15) {
                     sfx_trigger(SFX_GO);
-                    bgm_start(bgm_choice);
+                    bgm_start(gauntlet_bgm());
                 }
                 countdown_tmr--;
             } else if ((p0_cur & PAD_SELECT) && (pr0 & PAD_START)) {

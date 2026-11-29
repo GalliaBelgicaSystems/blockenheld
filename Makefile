@@ -21,7 +21,7 @@ src/main.o: src/main.c src/game.h src/apotris_port.h neslib.h
 src/screens.o: src/screens.c src/game.h src/splash_logo_map.h neslib.h
 	$(CC) -c $(B0FLAGS) src/screens.c -o $@
 
-src/sfx.o: src/sfx.c src/sfx.h
+src/sfx.o: src/sfx.c src/sfx.h src/sfx_songs.h
 	$(CC) -c $(B0FLAGS) src/sfx.c -o $@
 
 src/bot.o: src/bot.c src/game.h neslib.h

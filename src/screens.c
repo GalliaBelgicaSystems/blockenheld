@@ -244,7 +244,7 @@ static const char man_p3[] =
     "\x03\x04" "4/6 GAUNTLET & MULTI\0"
     "\x02\x07" "9. KAARTENHELD GAUNTLET\0"
     "\x05\x08" "4-STAGE BOSS RUSH:\0"
-    "\x05\x09" "SLM->GOB->MIM->BOSS\0"
+    "\x05\x09" "SLM->KOB->MIM->BOSS\0"
     "\x02\x0C" "10. MULTIPLAYER (2P-4P)\0"
     "\x05\x0E" "P1-P4: HUMAN / CPU / OFF\0"
     "\x05\x10" "2 ACTIVE = FULL 2P VS\0"

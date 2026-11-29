@@ -32,6 +32,7 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
   * **GAME OVER THEME:** 2-channel NES 2A03 port of *game over.uge* played on loss.
   * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
   * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
+  * **GAUNTLET STAGES:** STG3 (Mimic) plays *Mimic_intro.uge* once as the battle starts, then loops *Mimic.uge*; the BOSS stage loops *Boss fight.uge* (converted by `tools/convert_uge_songs.py` into `src/sfx_songs.h`). Other stages use the selected music.
   * **OFF:** Music disabled (SFX remain active).
   * **Kaartenheld SFX:** *sfx hit.uge* on P1/2P line clears, *chest opening.uge* on Quad (4-line) clears & Zone bursts, *sfx hurt.uge* on incoming/rising garbage, and *sfx accept.uge* on menu confirm/accept.
   *(Third-party Apotris `.mod`/`.it`/`.vgm`/`.wav` audio is not reused.)*
@@ -94,7 +95,7 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
 | 6 | `MASTER 20G` | 1P | Instant 20G gravity; lock delay shrinks `30f → 15f` | Shared Marathon Best |
 | 7 | `INVISIBLE` | 1P | Locked blocks turn invisible until line-clear flash | Shared Marathon Best |
 | 8 | `4-WIDE REN` | 1P | Center 4-wide well with permanent side walls + 3-cell residual | — |
-| 9 | `GAUNTLET` | 1P vs CPU | 4-stage Kaartenheld Boss Rush (`SLM → GOB → MIM → BOS`) | Dungeon Clears |
+| 9 | `GAUNTLET` | 1P vs CPU | 4-stage Kaartenheld Boss Rush (`SLM → KOB → MIM → BOS`) | Dungeon Clears |
 | 10 | `MULTIPLAY` | 2–4P / CPUs | Unified 2P/3P/4P lobby (`P1–P4`: `HUMAN` / `CPU` / `OFF`) | 1P vs CPU Wins/Games |
 
 ### Mode Details
@@ -109,7 +110,7 @@ Cycle modes on the main menu (`MODE`) with Left/Right; the second row automatica
 * **8. `4-WIDE REN` (`4-WIDE COMBO TRAIN`):** Permanent 3-wide garbage walls on columns `0–2` and `7–9` with a 3-cell bottom residual row for practicing long center 4-wide combo chains (garbage-only bottom rows never trigger endless refill so only the center 4 columns are in play).
 * **9. `GAUNTLET` (Kaartenheld Dungeon Gauntlet):** 4-stage Boss Rush against escalating *Kaartenheld* dungeon foes with selectable starting stage:
   * **STG1 — `SLM` (Slime):** `EASY` AI, slower move cadence, clean garbage.
-  * **STG2 — `GOB` (Goblin):** `MED` AI, faster cadence, clean garbage.
+  * **STG2 — `KOB` (Kobold):** `MED` AI, faster cadence, clean garbage.
   * **STG3 — `MIM` (Mimic):** `MED` AI, fast cadence, messy cheese garbage.
   * **BOSS — `BOS` (Dungeon Boss):** `HARD` AI, rapid placement, messy cheese garbage.
   Beat a stage and press **START** on `NEXT FOE` to advance; clearing Stage 4 (`DUNGEON!`) increments your persistent `GAUNT` clear counter.

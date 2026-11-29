@@ -95,6 +95,9 @@
 #define BGM_TITLE    3
 #define BGM_VICTORY  4
 #define BGM_GAMEOVER 5
+#define BGM_MIMIC_INTRO 6
+#define BGM_MIMIC    7
+#define BGM_BOSS     8
 
 /* Piece IDs & CHR tiles */
 #define PIECE_I 0
@@ -233,7 +236,7 @@ typedef struct {
     unsigned char zone_meter;     /* 0..16 */
     unsigned char zone_tmr;       /* >0 while Zone active */
     unsigned char zone_lines;     /* stacked rows in Zone */
-    unsigned char gauntlet_stage; /* 0=SLIME, 1=GOBLIN, 2=MIMIC, 3=BOSS */
+    unsigned char gauntlet_stage; /* 0=SLIME, 1=KOBOLD, 2=MIMIC, 3=BOSS */
     unsigned char match_over;     /* 1 = set winner or gauntlet complete */
     unsigned long run_frames;
     unsigned int  p1_pieces;
