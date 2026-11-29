@@ -447,6 +447,7 @@ void step_4p_setup_b1(void);
 void start_4p_game_b1(void);
 void step_4p_game_b1(void);
 void draw_4p_frame_b1(void);
+void flush_4p_gameover_b1(void);
 
 /* Bank 2 functions (src/engine.c) */
 void rec_save_sram_b2(void);

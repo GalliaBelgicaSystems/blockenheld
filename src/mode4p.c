@@ -367,6 +367,11 @@ static unsigned char flush_4p_well(unsigned char idx, unsigned char max_trows) {
                 zp_vhi = (unsigned char)(nt_row_hi[ny] | NT_UPD_HORZ);
                 zp_vlo = (unsigned char)(nt_row_lo[ny] | q_wx[idx]);
                 zp_grid = &zp_p4->grid[row_off[r0]];
+                if (zp_p4->over) {
+                    for (tc = 0; tc < 20; tc++) {
+                        if (zp_grid[tc] != EMPTY) zp_grid[tc] = GARBAGE;
+                    }
+                }
                 fast_flush_qrow();
                 if (fl0 || fl1) still = 1;
                 else { zp_dirty[r0] = 0; zp_dirty[r1] = 0; }
@@ -620,6 +625,8 @@ void step_4p_game_b1(void) {
                 EXT->fp_pending_atk = 0;
             }
             if (zp_p4->over) {
+                zp_p4->clear_timer = 0;
+                mark_all_rows_dirty(zp_p4);
                 zp_p4->dirty_hud = 3;
             } else {
                 alive++;
@@ -687,5 +694,20 @@ void step_4p_game_b1(void) {
         else if (countdown_tmr > 35) draw_sprite_banner(124, 108, "2", 1);
         else if (countdown_tmr > 15) draw_sprite_banner(124, 108, "1", 1);
         else draw_sprite_banner(116, 108, "GO!", 2);
+    }
+}
+
+void flush_4p_gameover_b1(void) {
+    unsigned char i;
+    for (i = 0; i < 4; i++) {
+        if (fp_ptrs[i]->any_dirty) {
+            if (flush_4p_well(i, 2)) return;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (fp_ptrs[i]->dirty_hud) {
+            flush_4p_hud(i);
+            return;
+        }
     }
 }

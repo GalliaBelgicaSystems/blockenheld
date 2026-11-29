@@ -561,6 +561,11 @@ static void flush_dirty_rows(Player *p, unsigned char wx, unsigned char wy, unsi
             p->dirty_row[r] = 0;
         } else {
             zp_grid = &p->grid[row_off[r]];
+            if (p->over) {
+                for (x = 0; x < W; x++) {
+                    if (zp_grid[x] != EMPTY) zp_grid[x] = GARBAGE;
+                }
+            }
             fast_flush_row();
             p->dirty_row[r] = 0;
         }
@@ -996,6 +1001,8 @@ void main(void) {
                     if (mode == MODE_VERSUS) {
                         unsigned char goal = set_goals[rec.opt_sets % 3];
                         unsigned char vic = 0;
+                        if (p1.over) { p1.clear_timer = 0; mark_all_rows_dirty(&p1); }
+                        if (p2.over) { p2.clear_timer = 0; mark_all_rows_dirty(&p2); }
                         if (p1.over && p2.over) {
                             winner = 0;
                         } else if (p1.over) {
@@ -1100,9 +1107,14 @@ void main(void) {
             if (prev_mode == MODE_VERSUS) {
                 bank_switch(0);
                 flush_versus_hud();
+                if (frame_cnt & 1) flush_dirty_rows(&p2, VS_P2_X, VS_Y, 2);
+                else flush_dirty_rows(&p1, VS_P1_X, VS_Y, 2);
             } else if (prev_mode == MODE_SOLO) {
                 bank_switch(0);
                 flush_solo_hud();
+            } else if (prev_mode == MODE_4P) {
+                bank_switch(1);
+                flush_4p_gameover_b1();
             }
             if (pr1 & PAD_START) {
                 if (prev_mode == MODE_4P) {
