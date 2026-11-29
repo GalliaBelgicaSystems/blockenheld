@@ -536,7 +536,7 @@ void step_4p_game_b1(void) {
             sfx_trigger(SFX_COUNT);
         } else if (countdown_tmr == 15) {
             sfx_trigger(SFX_GO);
-            bgm_start(bgm_choice);
+            bgm_start(gauntlet_bgm());
         }
         countdown_tmr--;
     } else if ((EXT->fp_pads[0] & PAD_SELECT) &&
