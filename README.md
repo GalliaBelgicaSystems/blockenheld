@@ -8,6 +8,14 @@
 
 ## Screenshots
 
+### Gameplay (4× Native Resolution)
+
+| 1P Marathon | 2P Local Versus (CPU vs CPU) | 4P Battle (4× CPU) |
+|---|---|---|
+| ![1P Marathon](screenshots/marathon.gif) | ![2P Local Versus](screenshots/versus.gif) | ![4P Battle](screenshots/4p_battle.gif) |
+
+### Screens
+
 | Main Menu | Options & Themes | Instructions | 1P Solo (Parchment) | 1P Solo (Dungeon Dark) |
 |---|---|---|---|---|
 | ![Main Menu](screenshots/menu.png) | ![Options](screenshots/options.png) | ![Instructions](screenshots/instructions.png) | ![Solo Mode](screenshots/solo.png) | ![Dungeon Theme](screenshots/dungeon.png) |
