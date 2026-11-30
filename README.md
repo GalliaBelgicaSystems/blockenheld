@@ -10,7 +10,7 @@
 
 ### Gameplay (4× Native Resolution)
 
-| 1P Marathon | 2P Local Versus (CPU vs CPU) | 4P Battle (4× CPU) |
+| 1P Marathon | 2P Local Versus | 4P Battle |
 |---|---|---|
 | ![1P Marathon](screenshots/marathon.gif) | ![2P Local Versus](screenshots/versus.gif) | ![4P Battle](screenshots/4p_battle.gif) |
 
