@@ -111,10 +111,10 @@ void bgm_start(unsigned char track) {
     unsigned char prev = cur_bank;
     bank_switch(0); bgm_start_b0(track); bank_switch(prev);
 }
-/* Menu MUSIC choice (0 BATTLE, 1 OPENING, 2 OFF, 3 MIMIC, 4 BOSS) -> BGM track.
+/* Menu MUSIC choice (0 BATTLE, 1 OPENING, 2 OFF, 3 MIMIC, 4 BOSS, 5 CASINO) -> BGM track.
  * Gauntlet overrides it: STG1/STG2 = battle, STG3 = Mimic (intro + loop), BOSS = boss theme. */
 unsigned char gauntlet_bgm(void) {
-    static const unsigned char tr[5] = { BGM_TYPE_A, BGM_TYPE_B, BGM_OFF, BGM_MIMIC_INTRO, BGM_BOSS };
+    static const unsigned char tr[6] = { BGM_TYPE_A, BGM_TYPE_B, BGM_OFF, BGM_MIMIC_INTRO, BGM_BOSS, BGM_CASINO };
     if (bgm_choice == 2) return BGM_OFF;
     if (game_mode == GMODE_GAUNTLET) {
         unsigned char st = (unsigned char)(EXT->gauntlet_stage & 3);
@@ -238,12 +238,13 @@ const char solo_headers[8][19] = {
     "4-WIDE COMBO TRAIN"
 };
 
-const char bgm_names[5][8] = {
+const char bgm_names[6][8] = {
     "BATTLE ",
     "OPENING",
     "OFF    ",
     "MIMIC  ",
-    "BOSS   "
+    "BOSS   ",
+    "CASINO "
 };
 
 const char bot_names[3][5] = {
@@ -836,7 +837,7 @@ void main(void) {
                     if (game_mode == GMODE_GAUNTLET) EXT->gauntlet_stage = step_wrap(EXT->gauntlet_stage, 3, right);
                     else if (game_mode != GMODE_MULTI) start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, right));
                 } else {
-                    bgm_choice = step_wrap(bgm_choice, 4, right);
+                    bgm_choice = step_wrap(bgm_choice, 5, right);
                 }
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);

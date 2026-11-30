@@ -32,7 +32,7 @@ This project is a derivative NES port based on **Apotris** (<https://apotris.com
   * **GAME OVER THEME:** 2-channel NES 2A03 port of *game over.uge* played on loss.
   * **BATTLE:** 3-channel NES 2A03 port of *Battle BGM.uge* (Pulse 2 lead, Pulse 1 counter-melody, Triangle staccato bass).
   * **OPENING:** 4-channel NES 2A03 port of *opening more.uge* (Pulse 2 lead, Pulse 1 harmony, Triangle bass swell, Noise hi-hat rhythm).
-  * **MIMIC / BOSS:** selectable from the menu `MUSIC` option (`BATTLE`, `OPENING`, `OFF`, `MIMIC`, `BOSS`) in any mode. `MIMIC` plays *Mimic_intro.uge* once, then loops *Mimic.uge*; `BOSS` loops *Boss fight.uge* (converted by `tools/convert_uge_songs.py` into `src/sfx_songs.h`).
+  * **MIMIC / BOSS / CASINO:** selectable from the menu `MUSIC` option (`BATTLE`, `OPENING`, `OFF`, `MIMIC`, `BOSS`, `CASINO`) in any mode. `MIMIC` plays *Mimic_intro.uge* once, then loops *Mimic.uge*; `BOSS` loops *Boss fight.uge*; `CASINO` loops *casino.uge* (converted by `tools/convert_uge_songs.py` into `src/sfx_songs.h`).
   * **GAUNTLET MUSIC:** ignores the menu choice (except `OFF`): STG1/STG2 always play `BATTLE`, STG3 plays `MIMIC`, BOSS plays `BOSS`.
   * **OFF:** Music disabled (SFX remain active).
   * **Kaartenheld SFX:** *sfx hit.uge* on P1/2P line clears, *chest opening.uge* on Quad (4-line) clears & Zone bursts, *sfx hurt.uge* on incoming/rising garbage, and *sfx accept.uge* on menu confirm/accept.

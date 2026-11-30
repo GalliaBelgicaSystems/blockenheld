@@ -70,6 +70,7 @@
 #define BGM_MIMIC_INTRO 6   /* "Mimic_intro.uge": one-shot, chains into BGM_MIMIC */
 #define BGM_MIMIC    7      /* "Mimic.uge": looping Gauntlet STG3 battle theme */
 #define BGM_BOSS     8      /* "Boss fight.uge": looping Gauntlet BOSS theme */
+#define BGM_CASINO   9      /* "casino.uge": looping menu-selectable theme (tempo 4) */
 
 /* Unified NTSC 2A03 chromatic note indices (F3..A5; Triangle sounds 1 oct lower) */
 #define N_REST 0
@@ -405,7 +406,7 @@ static void bgm_update(void) {
             APU_TRI_CTRL = 0x00;
         }
     } else if (bgm_track >= BGM_MIMIC_INTRO) {
-        /* Mimic_intro / Mimic / Boss fight (tempo 6 = 5.625 frames/row) */
+        /* Mimic_intro / Mimic / Boss fight (tempo 6 = 5.625 frames/row), casino (tempo 4 = 3.75) */
         if (bgm_tick == 0) {
             unsigned char sg = (unsigned char)(bgm_track - BGM_MIMIC_INTRO);
             if (sg == 0 && bgm_step >= 9) {   /* intro sting is over: chain into the loop */
@@ -417,21 +418,33 @@ static void bgm_update(void) {
                 bgm_lead_env = 0;
                 APU_SQ2_VOL = 0x30;
             } else if (lead != 0) {
-                sg_note(0, 0x77, (unsigned char)(lead - 1)); /* 25% duty, vol 7 */
-                bgm_lead_env = (bgm_track == BGM_BOSS) ? 18 : (bgm_track == BGM_MIMIC) ? 11 : 12;
+                if (bgm_track == BGM_CASINO) {
+                    /* hUGE instr 1 (vol 11, slow decay): 25% duty, HW envelope ~0.9 s */
+                    sg_note(0, 0x4D, (unsigned char)(lead - 1));
+                    bgm_lead_env = 0;
+                } else {
+                    sg_note(0, 0x77, (unsigned char)(lead - 1)); /* 25% duty, vol 7 */
+                    bgm_lead_env = (bgm_track == BGM_BOSS) ? 18 : (bgm_track == BGM_MIMIC) ? 11 : 12;
+                }
             }
             harm = sg_row(sg, 1);
             if (harm != 0 && harm != 255 && sfx_id == 0) {
-                sg_note(1, 0xB6, (unsigned char)(harm - 1));
-                bgm_harm_env = 7;
+                if (bgm_track == BGM_CASINO) {   /* hUGE instr 14: short plucked bass */
+                    sg_note(1, 0xB8, (unsigned char)(harm - 1));
+                    bgm_harm_env = 10;
+                } else {
+                    sg_note(1, 0xB6, (unsigned char)(harm - 1));
+                    bgm_harm_env = 7;
+                }
             }
             bass = sg_row(sg, 2);
             if (bass == 255) APU_TRI_CTRL = 0x00;
             else if (bass != 0) sg_note(2, 0, (unsigned char)(bass - 1));
             idx = sg_row(sg, 3);
             if (idx != 0 && sfx_id == 0) {
-                if (idx == 1) { APU_NOISE_VOL = 0x3A; APU_NOISE_LO = 0x0D; bgm_drum_env = 4; }
-                else          { APU_NOISE_VOL = 0x38; APU_NOISE_LO = 0x06; bgm_drum_env = 5; }
+                if (idx == 1)      { APU_NOISE_VOL = 0x3A; APU_NOISE_LO = 0x0D; bgm_drum_env = 4; }
+                else if (idx == 3) { APU_NOISE_VOL = 0x32; APU_NOISE_LO = 0x01; bgm_drum_env = 2; } /* soft hi-hat */
+                else               { APU_NOISE_VOL = 0x38; APU_NOISE_LO = 0x06; bgm_drum_env = 5; }
                 APU_NOISE_HI = 0x08;
             }
             bgm_step++;
@@ -568,7 +581,8 @@ static void bgm_update(void) {
     bgm_tick++;
     {
         unsigned char lim;
-        if (bgm_track >= BGM_MIMIC_INTRO) lim = (unsigned char)((((0xA4 >> (bgm_step & 7)) & 1) ? 5 : 6) - (bgm_fast ? 1 : 0));
+        if (bgm_track == BGM_CASINO) lim = (unsigned char)((((bgm_step & 3) == 3) ? 3 : 4) - (bgm_fast ? 1 : 0));
+        else if (bgm_track >= BGM_MIMIC_INTRO) lim = (unsigned char)((((0xA4 >> (bgm_step & 7)) & 1) ? 5 : 6) - (bgm_fast ? 1 : 0));
         else if (bgm_track == BGM_TYPE_A) lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
         else if (bgm_track == BGM_TITLE) lim = (unsigned char)((bgm_step & 1) ? 6 : 5);
         else if (bgm_track == BGM_GAMEOVER) lim = (unsigned char)((bgm_step & 1) ? 23 : 22);
