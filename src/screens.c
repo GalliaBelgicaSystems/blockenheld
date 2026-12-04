@@ -403,14 +403,14 @@ void setup_solo_screen(void) {
 }
 
 static const unsigned char versus_attrs[] = {
-    2,0,10,2,3,  20,0,10,2,3,  14,0,4,2,1,   2,2,10,2,2,
-    20,2,10,2,2, 2,6,10,20,2,  20,6,10,20,2, 12,6,8,20,1,  0xFF
+    2,2,10,4,2,  20,2,10,4,2,  14,2,4,2,1,
+    2,6,10,20,2, 20,6,10,20,2, 12,6,8,20,1,  0xFF
 };
 static const char versus_texts[] =
-    "\x02\x01" "HOLD\0"
-    "\x08\x01" "NEXT\0"
-    "\x14\x01" "HOLD\0"
-    "\x1A\x01" "NEXT\0"
+    "\x02\x02" "HOLD\0"
+    "\x08\x02" "NEXT\0"
+    "\x14\x02" "HOLD\0"
+    "\x1A\x02" "NEXT\0"
     "\x05\x1B" "L:000\0"
     "\xFF";
 
@@ -418,10 +418,15 @@ void setup_versus_screen(void) {
     char t0[3], t1[3];
     begin_screen_off(0);
     draw_attr_list(versus_attrs);
+    if (rec.opt_theme == 3) {
+        attr_rect(2, 2, 10, 2, 3);
+        attr_rect(20, 2, 10, 2, 3);
+        attr_flush_off();
+    }
     draw_text_list(versus_texts);
 
-    if (game_mode == GMODE_GAUNTLET) text_off(14, 1, boss_stage_lbl[EXT->gauntlet_stage & 3]);
-    else text_off(15, 1, "VS");
+    if (game_mode == GMODE_GAUNTLET) text_off(14, 2, boss_stage_lbl[EXT->gauntlet_stage & 3]);
+    else text_off(15, 2, "VS");
 
     draw_well_frame_off(VS_P1_X, VS_Y);
     draw_well_frame_off(VS_P2_X, VS_Y);
@@ -558,12 +563,12 @@ void flush_versus_hud(void) {
     char num[6];
     if (vram_len > 0) return;
     if (p1.dirty_hud == 1) {
-        queue_mini_piece(2, 2, p1.held);
+        queue_mini_piece(2, 3, p1.held);
         p1.dirty_hud = 2;
         return;
     }
     if (p1.dirty_hud == 2) {
-        queue_mini_piece(8, 2, p1.bag[p1.bag_head]);
+        queue_mini_piece(8, 3, p1.bag[p1.bag_head]);
         p1.dirty_hud = 3;
         return;
     }
@@ -576,12 +581,12 @@ void flush_versus_hud(void) {
         return;
     }
     if (p2.dirty_hud == 1) {
-        queue_mini_piece(20, 2, p2.held);
+        queue_mini_piece(20, 3, p2.held);
         p2.dirty_hud = 2;
         return;
     }
     if (p2.dirty_hud == 2) {
-        queue_mini_piece(26, 2, p2.bag[p2.bag_head]);
+        queue_mini_piece(26, 3, p2.bag[p2.bag_head]);
         p2.dirty_hud = 3;
         return;
     }
