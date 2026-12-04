@@ -219,7 +219,7 @@ tap("left", 10)   -- P3: OFF -> CPU
 tap("start", 100) -- Launch 3P Quadrant Battle + wait out countdown
 
 local p4_over = memory.readbyte(ADDR_FP_P_BASE + 3 * PLAYER_STRIDE + OFF_OVER)
-local hdr3p = string.char(ppu.readbyte(0x2000 + 13 * 32 + 24), ppu.readbyte(0x2000 + 13 * 32 + 25))
+local hdr3p = string.char(ppu.readbyte(0x2000 + 15 * 32 + 24), ppu.readbyte(0x2000 + 15 * 32 + 25))
 local s3_0 = {
     memory.readbyte(ADDR_FP_P_BASE + 0 * PLAYER_STRIDE + OFF_PIECE_SEQ),
     memory.readbyte(ADDR_FP_P_BASE + 1 * PLAYER_STRIDE + OFF_PIECE_SEQ),

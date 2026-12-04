@@ -22,12 +22,12 @@ static unsigned char zp_t4;
 
 /* 2x2 Quadrant coordinates: P1(TL), P2(TR), P3(BL), P4(BR) */
 static const unsigned char q_wx[4]    = {   2,  18,   2,  18 }; /* Well interior X (5 tiles) */
-static const unsigned char q_wy[4]    = {   2,   2,  16,  16 }; /* Well interior Y (10 tiles) */
+static const unsigned char q_wy[4]    = {   4,   4,  18,  18 }; /* Well interior Y (10 tiles) */
 static const unsigned char q_wx_px[4] = {  16, 144,  16, 144 }; /* Well interior X in pixels */
-static const unsigned char q_wy_px[4] = {  16,  16, 128, 128 }; /* Well interior Y in pixels */
+static const unsigned char q_wy_px[4] = {  32,  32, 144, 144 }; /* Well interior Y in pixels */
 static const unsigned char q_gx[4]    = {   8,  24,   8,  24 }; /* Garbage meter X */
 static const unsigned char q_hx[4]    = {  10,  26,  10,  26 }; /* HUD column X (6 tiles) */
-static const unsigned char q_hy[4]    = {   1,   1,  15,  15 }; /* Header row Y */
+static const unsigned char q_hy[4]    = {   3,   3,  17,  17 }; /* Header row Y */
 
 static const char tgt_names[3][6]  = { "ALL  ", "NEXT ", "RAND " };
 static const char slot_names[3][6] = { "HUMAN", "CPU  ", "OFF  " };
@@ -241,7 +241,7 @@ static void draw_4p_quad_off(unsigned char idx) {
     }
 
     /* Well + uniform frame (Pal 2 across cols wx-2..wx+5 so L/R/T/B frame matches 100%) */
-    attr_rect((unsigned char)(wx - 2), (unsigned char)(wy - 1), 8, 12, 2);
+    attr_rect((unsigned char)(wx - 2), (unsigned char)(wy - 1), 8, 13, 2);
     /* Garbage bar (cols gx..gx+1, rows wy..wy+9 -> Pal 1 crimson) */
     attr_rect(gx, wy, 2, 10, 1);
     /* HUD column (cols hx..hx+5) */
@@ -278,8 +278,8 @@ static void draw_4p_quad_off(unsigned char idx) {
     lbl[4] = (char)('0' + (EXT->fp_wins[idx] % 10));
     lbl[5] = 0;
     text_off(hx, hy, lbl);
-    text_off(hx, wy, "NEXT");
-    text_off(hx, (unsigned char)(wy + 4), "HOLD");
+    text_off(hx, (unsigned char)(wy + 1), "NEXT");
+    text_off(hx, (unsigned char)(wy + 5), "HOLD");
     text_off(hx, (unsigned char)(wy + 8), "L:000");
     text_off(hx, (unsigned char)(wy + 9), (EXT->fp_slot[idx] == SLOT_CPU) ? "CPU  " : "HUM  ");
 }
@@ -290,12 +290,12 @@ static void setup_4p_screen(void) {
 
     for (i = 0; i < 4; i++) draw_4p_quad_off(i);
 
-    /* Center strip between top & bottom quadrants (y=13, cols 8..15 & 24..31 -> Pal 1, zero bleed!) */
-    attr_rect(8, 12, 8, 2, 1);
-    attr_rect(24, 12, 8, 2, 1);
-    text_off(8, 13, "TGT:");
-    text_off(12, 13, tgt_names[EXT->fp_target % 3]);
-    text_off(24, 13, (mp_active_count() == 3) ? "3P MODE" : "4P MODE");
+    /* Center strip between top & bottom quadrants (y=15, cols 8..15 & 24..31 -> Pal 1, zero bleed!) */
+    attr_rect(8, 14, 8, 2, 1);
+    attr_rect(24, 14, 8, 2, 1);
+    text_off(8, 15, "TGT:");
+    text_off(12, 15, tgt_names[EXT->fp_target % 3]);
+    text_off(24, 15, (mp_active_count() == 3) ? "3P MODE" : "4P MODE");
 
     attr_flush_off();
     ppu_on_all();
@@ -690,10 +690,10 @@ void step_4p_game_b1(void) {
     /* Draw packed 4x4 active & ghost OAM sprites */
     draw_4p_frame_b1();
     if (countdown_tmr > 0) {
-        if (countdown_tmr > 55) draw_sprite_banner(124, 108, "3", 1);
-        else if (countdown_tmr > 35) draw_sprite_banner(124, 108, "2", 1);
-        else if (countdown_tmr > 15) draw_sprite_banner(124, 108, "1", 1);
-        else draw_sprite_banner(116, 108, "GO!", 2);
+        if (countdown_tmr > 55) draw_sprite_banner(124, 124, "3", 1);
+        else if (countdown_tmr > 35) draw_sprite_banner(124, 124, "2", 1);
+        else if (countdown_tmr > 15) draw_sprite_banner(124, 124, "1", 1);
+        else draw_sprite_banner(116, 124, "GO!", 2);
     }
 }
 
