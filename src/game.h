@@ -99,6 +99,9 @@
 #define BGM_MIMIC    7
 #define BGM_BOSS     8
 #define BGM_CASINO   9
+#define BGM_BLKA     10
+#define BGM_BLKB     11
+#define BGM_BLKC     12
 
 /* Piece IDs & CHR tiles */
 #define PIECE_I 0
@@ -299,7 +302,7 @@ extern const unsigned char palette_spr[16];
 extern const char callout_str[11][7];
 extern const char gmode_names[GMODE_COUNT][11];
 extern const char solo_headers[8][19];
-extern const char bgm_names[6][8];
+extern const char bgm_names[9][8];
 extern const char bot_names[3][5];
 extern const char theme_names[4][9];
 extern const char boss_tag[4][4];
