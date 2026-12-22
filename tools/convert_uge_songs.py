@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Convert hUGETracker songs (generated/music/*.c from uge2source, or v6 .uge
-files under assets/music/) into compact NES row tables for src/sfx.h -> src/sfx_songs.h
+"""Convert hUGETracker songs (generated/music/*.c from uge2source) and RetroDAW
+NES 2A03 arrangements (assets/music/*.rdaw) into compact NES row tables for
+src/sfx.h -> src/sfx_songs.h
 
 Usage: python3 tools/convert_uge_songs.py [path/to/kaartenheld/generated/music]
 
@@ -8,12 +9,10 @@ Row encoding (1 byte / row / channel):
   0 = nothing, 255 = gate off (cut), otherwise (hUGE note index + 1).
   Noise channel: 0 = nothing, 1 = kick, 2 = snare, 3 = soft hi-hat.
   Kaartenheld songs (indices 0..3): 64 rows / pattern.
-  Blockenheld Type A/B/C (indices 4..6): 32 rows / pattern (even rows only;
-    all odd rows in the source .uge files are empty).
-hUGE note index 0 = C3.  The same NES period table serves Pulse and Triangle
-(Triangle sounds one octave below, like the GB wave channel).
+  Blockenheld Type A/B/C (indices 4..6): 32 rows / pattern from .rdaw NES arrangements.
+hUGE note index 0 = C3 (MIDI 48) on Pulse, C2 (MIDI 36) on Triangle.
 """
-import re, sys, os, struct
+import re, sys, os, json
 
 NAMES = ['C_','Cs','D_','Ds','E_','F_','Fs','G_','Gs','A_','As','B_']
 FRAMES_PER_ROW = 6 * 60.0988 / 64.0   # tempo 6 ticks @ 64 Hz -> NES frames
@@ -75,58 +74,56 @@ def convert(path, noise_map, tri_gate_default=None, max_rows=None):
         chans.append(v)
     return n, chans
 
-def convert_uge_v6(path, noise_map, row_stride=1):
-    d = open(path, 'rb').read()
-    pos = 0
-    def u8():
-        nonlocal pos; v = d[pos]; pos += 1; return v
-    def u32():
-        nonlocal pos; v = struct.unpack_from('<I', d, pos)[0]; pos += 4; return v
-    def shortstr():
-        nonlocal pos; pos += 256
-    ver = u32()
-    if ver != 6:
-        raise ValueError(f'{path}: expected .uge version 6, got {ver}')
-    shortstr(); shortstr(); shortstr()
-    for _ in range(45):
-        u32(); shortstr(); u32(); u8(); u8(); u32(); u8(); u32(); u32(); u32(); u8(); u32(); u32(); u32(); u8()
-        pos += 64 * 17
-    pos += 512
-    u32(); u8(); u32()
-    num_pats = u32()
-    pats = {}
-    for _ in range(num_pats):
-        idx = u32()
-        rows = []
-        for _ in range(64):
-            note, ins, unused, ec = struct.unpack_from('<IIII', d, pos); pos += 16
-            ep = d[pos]; pos += 1
-            rows.append((note, ins, ec, ep))
-        pats[idx] = rows
-    orders = []
-    for _ in range(4):
-        olen = u32()
-        o = [u32() for _ in range(olen)]
-        orders.append(o[:-1])
-    n = len(orders[0])
-    chans = []
-    for ch in range(4):
-        v = []
-        for i in range(n):
-            raw = pats[orders[ch][i]]
-            if row_stride > 1:
-                for r in range(len(raw)):
-                    if r % row_stride != 0 and (raw[r][0] != 90 or raw[r][2] == 0xE):
-                        raise ValueError(f'{path}: non-empty skipped row {r} in ch{ch} pat {orders[ch][i]}')
-            for r in range(0, 64, row_stride):
-                note, ins, ec, ep = raw[r]
-                if note != 90:
-                    v.append(noise_map.get(ins, 2) if ch == 3 else note + 1)
-                elif ec == 0xE:
-                    v.append(255)
-                else:
-                    v.append(0)
-        chans.append(v)
+DRUM_MAP = {'KICK': 1, 'SNARE': 2, 'C-HAT': 3, 'O-HAT': 3}
+DRUM_PRIO = {'SNARE': 3, 'KICK': 2, 'C-HAT': 1, 'O-HAT': 1}
+
+def convert_rdaw(path):
+    proj = json.load(open(path))
+    pat_by_name = {p['name']: p for p in proj['patterns']}
+    chain = proj['arrangement']['chain']
+    n = len(chain)
+    chans = [[], [], [], []]
+    for cname in chain:
+        pat = pat_by_name[cname]
+        plen = pat['length']
+        if plen != 32:
+            raise ValueError(f'{path}: expected 32-step patterns, got {plen} in {cname}')
+        for ch in range(3):
+            steps = pat['tracks'][ch].get('steps', [None] * plen)
+            v = [0] * plen
+            # Place notes (Pulse: MIDI 48 = k 0; Triangle: MIDI 36 = k 0)
+            base_midi = 36 if ch == 2 else 48
+            for i, st in enumerate(steps):
+                if st is not None:
+                    k = st['note'] - base_midi
+                    if not (0 <= k < 48):
+                        raise ValueError(f'{path}: note MIDI {st["note"]} out of range on ch{ch} pat {cname} step {i}')
+                    v[i] = k + 1
+            # Insert clean gate-offs (255) for Lead (ch 0) and Triangle Bass (ch 2)
+            if ch in (0, 2):
+                for i, st in enumerate(steps):
+                    if st is None:
+                        continue
+                    ln = st.get('length', 1) or 1
+                    j = i + ln
+                    if j < plen and v[j] == 0:
+                        if all(v[t] == 0 for t in range(i + 1, j)):
+                            v[j] = 255
+            chans[ch].extend(v)
+        # Track 3: drums
+        dv = [0] * plen
+        dp = [0] * plen
+        for drow in pat['tracks'][3].get('drums', []):
+            snd = drow['sound']
+            code = DRUM_MAP.get(snd, 0)
+            prio = DRUM_PRIO.get(snd, 0)
+            if not code:
+                continue
+            for i, c in enumerate(drow['steps'][:plen]):
+                if c == 'x' and prio >= dp[i]:
+                    dv[i] = code
+                    dp[i] = prio
+        chans[3].extend(dv)
     return n, chans
 
 def emit(name, n, chans, f, pat_len=64):
@@ -156,9 +153,9 @@ def main():
                ('mimic', 'mimic.c', {5: 2}),
                ('boss',  'boss_fight.c', {12: 1, 9: 2}),
                ('casino', 'casino.c', {1: 3, 12: 1, 7: 2})]
-    uge_songs = [('blka', 'blocken-type-A.uge', {1: 3, 12: 1}),
-                 ('blkb', 'blocken-type-B.uge', {9: 2, 12: 1}),
-                 ('blkc', 'blocken-type-C.uge', {1: 3, 12: 1})]
+    rdaw_songs = [('blka', 'blocken-type-A.rdaw'),
+                  ('blkb', 'blocken-type-B.rdaw'),
+                  ('blkc', 'blocken-type-C.rdaw')]
     lo, hi = [], []
     for k in range(0, 48):
         f_hz = 130.8128 * 2 ** (k / 12.0)
@@ -167,7 +164,7 @@ def main():
     with open(dst, 'w') as f:
         f.write('/* GENERATED by tools/convert_uge_songs.py from Kaartenheld Mimic_intro.uge,\n'
                 ' * Mimic.uge, Boss fight.uge, casino.uge (music by Jonas Bryan) and\n'
-                ' * assets/music/blocken-type-{A,B,C}.uge. Do not edit. */\n')
+                ' * RetroDAW NES arrangements assets/music/blocken-type-{A,B,C}.rdaw. Do not edit. */\n')
         f.write('#ifndef SFX_SONGS_H\n#define SFX_SONGS_H\n\n')
         f.write('/* NES period for hUGE note index k (0 = C3), index with (row value - 1) */\n')
         f.write('static const unsigned char sg_per_lo[48] = { %s };\n' % ', '.join('0x%02X' % x for x in lo))
@@ -179,8 +176,8 @@ def main():
             counts.append(emit(name, n, chans, f, pat_len=64))
             names.append(name)
             f.write('\n')
-        for name, fn, nm in uge_songs:
-            n, chans = convert_uge_v6(os.path.join(blk_src, fn), nm, row_stride=2)
+        for name, fn in rdaw_songs:
+            n, chans = convert_rdaw(os.path.join(blk_src, fn))
             counts.append(emit(name, n, chans, f, pat_len=32))
             names.append(name)
             f.write('\n')

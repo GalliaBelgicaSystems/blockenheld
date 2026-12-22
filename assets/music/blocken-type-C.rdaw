@@ -1,0 +1,1078 @@
+{
+  "format": "retro-daw",
+  "version": 4,
+  "transport": {
+    "bpm": 96.0,
+    "gate": 0.75
+  },
+  "master": 0.8,
+  "tracks": [
+    {
+      "name": "LEAD_SQ2",
+      "kind": "melodic",
+      "engine": "chipsys",
+      "chip": "nes",
+      "volume": 0.72,
+      "pan": 0.0,
+      "muted": false,
+      "solo": false,
+      "psg": {
+        "waveform": "pulse",
+        "duty": 0.25,
+        "attack": 0.004,
+        "decay": 0.22,
+        "sustain": 0.45,
+        "release": 0.18
+      }
+    },
+    {
+      "name": "HARM_SQ1",
+      "kind": "melodic",
+      "engine": "chipsys",
+      "chip": "nes",
+      "volume": 0.48,
+      "pan": 0.0,
+      "muted": false,
+      "solo": false,
+      "psg": {
+        "waveform": "pulse",
+        "duty": 0.5,
+        "attack": 0.004,
+        "decay": 0.12,
+        "sustain": 0.25,
+        "release": 0.06
+      }
+    },
+    {
+      "name": "BASS_TRI",
+      "kind": "melodic",
+      "engine": "chipsys",
+      "chip": "nes",
+      "volume": 0.85,
+      "pan": 0.0,
+      "muted": false,
+      "solo": false,
+      "psg": {
+        "waveform": "triangle",
+        "duty": 0.5,
+        "attack": 0.002,
+        "decay": 0.08,
+        "sustain": 0.85,
+        "release": 0.04
+      }
+    },
+    {
+      "name": "DRUMS",
+      "kind": "drums",
+      "engine": "chip",
+      "volume": 0.58,
+      "pan": 0.0,
+      "muted": false,
+      "solo": false
+    }
+  ],
+  "patterns": [
+    {
+      "name": "A",
+      "length": 32,
+      "tracks": [
+        {
+          "steps": [
+            {
+              "note": 73,
+              "velocity": 100,
+              "length": 10
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 100,
+              "length": 2
+            },
+            null,
+            {
+              "note": 71,
+              "velocity": 100,
+              "length": 2
+            },
+            null,
+            {
+              "note": 73,
+              "velocity": 100,
+              "length": 12
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "steps": [
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 66,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 66,
+              "velocity": 70,
+              "length": 1
+            },
+            null
+          ]
+        },
+        {
+          "steps": [
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 46,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 41,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 41,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            }
+          ]
+        },
+        {
+          "drums": [
+            {
+              "sound": "KICK",
+              "steps": "x...x...x...x...x...x...x...x..."
+            },
+            {
+              "sound": "C-HAT",
+              "steps": "..xx..xx..xx..xx..xx..xx..xx..xx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "length": 32,
+      "tracks": [
+        {
+          "steps": [
+            {
+              "note": 73,
+              "velocity": 100,
+              "length": 10
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "note": 78,
+              "velocity": 100,
+              "length": 2
+            },
+            null,
+            {
+              "note": 77,
+              "velocity": 100,
+              "length": 2
+            },
+            null,
+            {
+              "note": 73,
+              "velocity": 100,
+              "length": 12
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "steps": [
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 66,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 66,
+              "velocity": 70,
+              "length": 1
+            },
+            null
+          ]
+        },
+        {
+          "steps": [
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 46,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 41,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 41,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            }
+          ]
+        },
+        {
+          "drums": [
+            {
+              "sound": "KICK",
+              "steps": "x...x...x...x...x...x...x...x..."
+            },
+            {
+              "sound": "C-HAT",
+              "steps": "..xx..xx..xx..xx..xx..xx..xx..xx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "C",
+      "length": 32,
+      "tracks": [
+        {
+          "steps": [
+            {
+              "note": 73,
+              "velocity": 100,
+              "length": 10
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 100,
+              "length": 2
+            },
+            null,
+            {
+              "note": 71,
+              "velocity": 100,
+              "length": 2
+            },
+            null,
+            {
+              "note": 73,
+              "velocity": 100,
+              "length": 12
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "steps": [
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 64,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 66,
+              "velocity": 70,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 66,
+              "velocity": 70,
+              "length": 1
+            },
+            null
+          ]
+        },
+        {
+          "steps": [
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 44,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 46,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 41,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 41,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 42,
+              "velocity": 105,
+              "length": 1
+            }
+          ]
+        },
+        {
+          "drums": [
+            {
+              "sound": "KICK",
+              "steps": "x...x...x...x...x...x...x...x..."
+            },
+            {
+              "sound": "C-HAT",
+              "steps": "..xx..xx..xx..xx..xx..xx..xx..xx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "D",
+      "length": 32,
+      "tracks": [
+        {
+          "steps": [
+            {
+              "note": 76,
+              "velocity": 105,
+              "length": 10
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "note": 73,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 76,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 78,
+              "velocity": 105,
+              "length": 10
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "note": 78,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 77,
+              "velocity": 105,
+              "length": 2
+            },
+            null
+          ]
+        },
+        {
+          "steps": [
+            null,
+            null,
+            {
+              "note": 71,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 71,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 68,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 73,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 69,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 73,
+              "velocity": 75,
+              "length": 1
+            },
+            null,
+            null,
+            null,
+            {
+              "note": 69,
+              "velocity": 75,
+              "length": 1
+            },
+            null
+          ]
+        },
+        {
+          "steps": [
+            {
+              "note": 52,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 52,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 52,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 52,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 54,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 54,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 47,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            {
+              "note": 54,
+              "velocity": 105,
+              "length": 2
+            },
+            null,
+            null,
+            {
+              "note": 54,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 53,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 54,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 53,
+              "velocity": 105,
+              "length": 1
+            },
+            {
+              "note": 49,
+              "velocity": 105,
+              "length": 1
+            }
+          ]
+        },
+        {
+          "drums": [
+            {
+              "sound": "KICK",
+              "steps": "x...x...x...x...x...x...x...x..."
+            },
+            {
+              "sound": "C-HAT",
+              "steps": "..xx..xx..xx..xx..xx..xx..xx..xx"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "arrangement": {
+    "song_mode": true,
+    "chain": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "edit": "A"
+  }
+}

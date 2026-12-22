@@ -306,16 +306,25 @@ static void bgm_start(unsigned char track) {
     bgm_fast = 0;
     APU_TRI_CTRL = 0x00;
 }
+/* Per-channel SFX ownership so piece-move/rotate (Pulse 1) never interrupts
+ * BGM drums (Noise), and lock/clear (Noise) never interrupts BGM harmony (Pulse 1). */
+static unsigned char sfx_uses_noise(unsigned char id) {
+    return (id == SFX_LOCK || id == SFX_HARDDROP || id == SFX_CLEAR || id == SFX_GARBAGE || id == SFX_ACCEPT);
+}
+static unsigned char sfx_uses_sq1(unsigned char id) {
+    return (id != 0 && id != SFX_LOCK && id != SFX_CLEAR && id != SFX_GARBAGE && id != SFX_ACCEPT);
+}
+
 static void sfx_trigger(unsigned char id) {
     if (sfx_id != 0 && id < sfx_id && id <= SFX_ROTATE) return;
     if (sfx_id != 0) {
-        APU_SQ1_VOL = 0x30;
-        APU_NOISE_VOL = 0x30;
+        if (sfx_uses_sq1(sfx_id)) APU_SQ1_VOL = 0x30;
+        if (sfx_uses_noise(sfx_id)) APU_NOISE_VOL = 0x30;
     }
     sfx_id = id;
     sfx_tick = 0;
-    bgm_harm_env = 0; /* Duck BGM CH3 harmony on Pulse 1 */
-    bgm_drum_env = 0; /* Duck BGM CH4 drum on Noise */
+    if (sfx_uses_sq1(id)) bgm_harm_env = 0;    /* Duck BGM harmony on Pulse 1 only */
+    if (sfx_uses_noise(id)) bgm_drum_env = 0;  /* Duck BGM drum on Noise only */
 }
 
 static void apu_tri_note(unsigned char note) {
@@ -391,7 +400,7 @@ static void bgm_update(void) {
                 bgm_lead_env = 30;
             }
 
-            if ((bgm_step & 1) == 0 && sfx_id == 0 && bgm_order != 0 && (bgm_order != 1 || bgm_step >= 16)) {
+            if ((bgm_step & 1) == 0 && !sfx_uses_sq1(sfx_id) && bgm_order != 0 && (bgm_order != 1 || bgm_step >= 16)) {
                 idx = (bgm_order < 4) ? 0 : (unsigned char)(bgm_order - 3);
                 harm = bgm_btl_ch3[(unsigned char)((idx << 4) | (bgm_step >> 1))];
                 if (harm != N_HOLD) {
@@ -428,36 +437,32 @@ static void bgm_update(void) {
                     /* hUGE instr 1 (vol 11, slow decay): 25% duty, HW envelope ~0.9 s */
                     sg_note(0, 0x4D, (unsigned char)(lead - 1));
                     bgm_lead_env = 0;
-                } else if (bgm_track == BGM_BLKA) {
-                    /* hUGE instr 2 (Fade Out 50% Pulse): 50% duty, HW envelope ~0.85 s */
-                    sg_note(0, 0x8C, (unsigned char)(lead - 1));
-                    bgm_lead_env = 0;
-                } else if (bgm_track == BGM_BLKB) {
-                    /* hUGE instr 6 (Short 50% Pulse, len 48): 50% duty, crisp 4-frame gate */
-                    sg_note(0, 0xB7, (unsigned char)(lead - 1));
-                    bgm_lead_env = 4;
-                } else if (bgm_track == BGM_BLKC) {
-                    /* hUGE instr 1 (Fade Out 25% Pulse): 25% duty, HW envelope ~0.85 s */
-                    sg_note(0, 0x4C, (unsigned char)(lead - 1));
-                    bgm_lead_env = 0;
+                } else if (bgm_track >= BGM_BLKA) {
+                    /* RetroDAW NES 2A03 Lead (Pulse 2, 25% duty, balanced vol 7, never ducked by SFX) */
+                    sg_note(0, 0x77, (unsigned char)(lead - 1));
+                    bgm_lead_env = (bgm_track == BGM_BLKA) ? 24 : (bgm_track == BGM_BLKB) ? 34 : 40;
                 } else {
                     sg_note(0, 0x77, (unsigned char)(lead - 1)); /* 25% duty, vol 7 */
                     bgm_lead_env = (bgm_track == BGM_BOSS) ? 18 : (bgm_track == BGM_MIMIC) ? 11 : 12;
                 }
             }
             harm = sg_row(sg, 1);
-            if (harm != 0 && harm != 255 && sfx_id == 0) {
+            if (harm != 0 && harm != 255 && !sfx_uses_sq1(sfx_id)) {
                 if (bgm_track == BGM_CASINO) {   /* hUGE instr 14: short plucked bass */
                     sg_note(1, 0xB8, (unsigned char)(harm - 1));
                     bgm_harm_env = 10;
-                } else if (bgm_track == BGM_BLKA || bgm_track == BGM_BLKC) {
-                    /* hUGE instr 5 (Short 25% Pulse, len 48): crisp staccato pluck */
-                    sg_note(1, 0x78, (unsigned char)(harm - 1));
-                    bgm_harm_env = 5;
+                } else if (bgm_track == BGM_BLKA) {
+                    /* Supporting counter-melody / stabs: 50% duty, vol 5 */
+                    sg_note(1, 0xB5, (unsigned char)(harm - 1));
+                    bgm_harm_env = 12;
                 } else if (bgm_track == BGM_BLKB) {
-                    /* hUGE instr 1 (Fade Out 25% Pulse): 25% duty, HW envelope ~0.85 s */
-                    sg_note(1, 0x4C, (unsigned char)(harm - 1));
-                    bgm_harm_env = 0;
+                    /* Soft shimmering 12.5% duty ostinato underneath lead: vol 4, 4f gate */
+                    sg_note(1, 0x34, (unsigned char)(harm - 1));
+                    bgm_harm_env = 4;
+                } else if (bgm_track == BGM_BLKC) {
+                    /* Gentle 50% duty offbeat harmony pulse: vol 4 */
+                    sg_note(1, 0xB4, (unsigned char)(harm - 1));
+                    bgm_harm_env = 7;
                 } else {
                     sg_note(1, 0xB6, (unsigned char)(harm - 1));
                     bgm_harm_env = 7;
@@ -467,10 +472,17 @@ static void bgm_update(void) {
             if (bass == 255) APU_TRI_CTRL = 0x00;
             else if (bass != 0) sg_note(2, 0, (unsigned char)(bass - 1));
             idx = sg_row(sg, 3);
-            if (idx != 0 && sfx_id == 0) {
-                if (idx == 1)      { APU_NOISE_VOL = 0x3A; APU_NOISE_LO = 0x0D; bgm_drum_env = 4; }
-                else if (idx == 3) { APU_NOISE_VOL = 0x32; APU_NOISE_LO = 0x01; bgm_drum_env = 2; } /* soft hi-hat */
-                else               { APU_NOISE_VOL = 0x38; APU_NOISE_LO = 0x06; bgm_drum_env = 5; }
+            if (idx != 0 && !sfx_uses_noise(sfx_id)) {
+                if (bgm_track >= BGM_BLKA) {
+                    /* Balanced NES drums that stay cleanly underneath SFX_LOCK / SFX_MOVE */
+                    if (idx == 1)      { APU_NOISE_VOL = 0x37; APU_NOISE_LO = 0x0E; bgm_drum_env = 3; }
+                    else if (idx == 3) { APU_NOISE_VOL = 0x32; APU_NOISE_LO = 0x01; bgm_drum_env = 2; }
+                    else               { APU_NOISE_VOL = 0x36; APU_NOISE_LO = 0x06; bgm_drum_env = 4; }
+                } else {
+                    if (idx == 1)      { APU_NOISE_VOL = 0x3A; APU_NOISE_LO = 0x0D; bgm_drum_env = 4; }
+                    else if (idx == 3) { APU_NOISE_VOL = 0x32; APU_NOISE_LO = 0x01; bgm_drum_env = 2; } /* soft hi-hat */
+                    else               { APU_NOISE_VOL = 0x38; APU_NOISE_LO = 0x06; bgm_drum_env = 5; }
+                }
                 APU_NOISE_HI = 0x08;
             }
             bgm_step++;
@@ -547,7 +559,7 @@ static void bgm_update(void) {
                 bgm_lead_env = 15;
             }
 
-            if (sfx_id == 0) {
+            if (!sfx_uses_sq1(sfx_id)) {
                 harm = bgm_open_ch2[idx];
                 if (harm != N_HOLD) {
                     apu_sq1_note(0xB6, harm); /* 50% duty, vol 6 (GB ins 6 / ins 12) */
@@ -568,7 +580,7 @@ static void bgm_update(void) {
         }
 
         /* CH4 crisp hi-hat rhythm (even steps except 0, plus syncopated step 47) */
-        if (sfx_id == 0 && (((bgm_step & 1) == 0 && bgm_step != 0) || bgm_step == 47)) {
+        if (!sfx_uses_noise(sfx_id) && (((bgm_step & 1) == 0 && bgm_step != 0) || bgm_step == 47)) {
             APU_NOISE_VOL = 0x33;
             APU_NOISE_LO = 0x02;
             APU_NOISE_HI = 0x08;
@@ -585,7 +597,7 @@ static void bgm_update(void) {
     }
 
     if (bgm_harm_env != 0) {
-        if (sfx_id != 0) {
+        if (sfx_uses_sq1(sfx_id)) {
             bgm_harm_env = 0;
         } else {
             bgm_harm_env--;
@@ -596,7 +608,7 @@ static void bgm_update(void) {
     }
 
     if (bgm_drum_env != 0) {
-        if (sfx_id != 0) {
+        if (sfx_uses_noise(sfx_id)) {
             bgm_drum_env = 0;
         } else {
             bgm_drum_env--;
