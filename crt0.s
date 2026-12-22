@@ -88,8 +88,15 @@ RLE_BYTE		=TEMP+3
 	.byte <NES_PRG_BANKS
 	.byte <NES_CHR_BANKS
 	.byte <NES_MIRRORING|$02|(<NES_MAPPER<<4) ; $02 = battery-backed SRAM ($6000-$7FFF) for high scores
-	.byte <NES_MAPPER&$f0
-	.res 8,0
+	.byte (<NES_MAPPER&$f0)|$08               ; $08 = NES 2.0 header identifier
+	.byte $00                                 ; Byte 8: mapper MSB / submapper
+	.byte $00                                 ; Byte 9: PRG/CHR-ROM size MSB
+	.byte $70                                 ; Byte 10: 8 KiB battery-backed PRG-NVRAM (64 << 7)
+	.byte $00                                 ; Byte 11: CHR-RAM / CHR-NVRAM size (0 = CHR-ROM only)
+	.byte $00                                 ; Byte 12: CPU/PPU timing (0 = NTSC NES)
+	.byte $00                                 ; Byte 13: console type
+	.byte $00                                 ; Byte 14: miscellaneous ROMs
+	.byte $02                                 ; Byte 15: Default Expansion Device = NES Four Score (4P)
 
 
 
