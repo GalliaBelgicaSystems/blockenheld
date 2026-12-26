@@ -95,7 +95,7 @@ static const char menu_texts[] =
     "\x07\x05" "A KAARTENHELD TALE\0"
     "\x08\x09" "MODE:  MARATHON\0"
     "\x08\x0B" "LEVEL: 01\0"
-    "\x08\x0D" "MUSIC: BATTLE\0"
+    "\x08\x0D" "MUSIC: TYPE A\0"
     "\x08\x0F" "START GAME\0"
     "\x08\x10" "OPTIONS\0"
     "\x08\x11" "INSTRUCTIONS\0"
@@ -275,7 +275,7 @@ static const char man_p5[] =
     "\x03\x0E" "GHOST / ALLSPIN / ZONE\0"
     "\x03\x10" "VS SETS: FT1 / FT3 / FT5\0"
     "\x03\x12" "VS HDCP: 0R-6R P1 GARB\0"
-    "\x02\x14" "MUSIC: BATTLE / OPENING\0"
+    "\x02\x14" "MUSIC: TYPE A-D / OFF\0"
     "\x02\x16" "HIGH SCORES: SEL+B RESETS\0"
     "\xFF";
 static const char *const man_pages[6] = {

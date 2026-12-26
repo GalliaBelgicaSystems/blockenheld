@@ -111,21 +111,10 @@ void bgm_start(unsigned char track) {
     unsigned char prev = cur_bank;
     bank_switch(0); bgm_start_b0(track); bank_switch(prev);
 }
-/* Menu MUSIC choice (0 BATTLE, 1 OPENING, 2 OFF, 3 MIMIC, 4 BOSS, 5 CASINO, 6 TYPE A, 7 TYPE B, 8 TYPE C) -> BGM track.
- * Gauntlet overrides it: STG1/STG2 = battle, STG3 = Mimic (intro + loop), BOSS = boss theme. */
+/* Menu MUSIC choice (0 TYPE A, 1 TYPE B, 2 TYPE C, 3 TYPE D, 4 OFF) -> BGM track. */
 unsigned char gauntlet_bgm(void) {
-    static const unsigned char tr[9] = {
-        BGM_TYPE_A, BGM_TYPE_B, BGM_OFF, BGM_MIMIC_INTRO, BGM_BOSS, BGM_CASINO,
-        BGM_BLKA, BGM_BLKB, BGM_BLKC
-    };
-    if (bgm_choice == 2) return BGM_OFF;
-    if (game_mode == GMODE_GAUNTLET) {
-        unsigned char st = (unsigned char)(EXT->gauntlet_stage & 3);
-        if (st == 2) return BGM_MIMIC_INTRO;
-        if (st == 3) return BGM_BOSS;
-        return BGM_TYPE_A;
-    }
-    return tr[bgm_choice];
+    if (bgm_choice >= BGM_OFF) return BGM_OFF;
+    return bgm_choice;
 }
 void bgm_pause(unsigned char paused) {
     unsigned char prev = cur_bank;
@@ -241,16 +230,12 @@ const char solo_headers[8][19] = {
     "4-WIDE COMBO TRAIN"
 };
 
-const char bgm_names[9][8] = {
-    "BATTLE ",
-    "OPENING",
-    "OFF    ",
-    "MIMIC  ",
-    "BOSS   ",
-    "CASINO ",
+const char bgm_names[5][8] = {
     "TYPE A ",
     "TYPE B ",
-    "TYPE C "
+    "TYPE C ",
+    "TYPE D ",
+    "OFF    "
 };
 
 const char bot_names[3][5] = {
@@ -843,7 +828,7 @@ void main(void) {
                     if (game_mode == GMODE_GAUNTLET) EXT->gauntlet_stage = step_wrap(EXT->gauntlet_stage, 3, right);
                     else if (game_mode != GMODE_MULTI) start_level = (unsigned char)(1 + step_wrap((unsigned char)(start_level - 1), 14, right));
                 } else {
-                    bgm_choice = step_wrap(bgm_choice, 8, right);
+                    bgm_choice = step_wrap(bgm_choice, 4, right);
                 }
                 menu_dirty = 1;
                 sfx_trigger(SFX_MENU);
