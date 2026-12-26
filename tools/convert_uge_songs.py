@@ -153,8 +153,7 @@ def main():
                ('mimic', 'mimic.c', {5: 2}),
                ('boss',  'boss_fight.c', {12: 1, 9: 2}),
                ('casino', 'casino.c', {1: 3, 12: 1, 7: 2})]
-    rdaw_songs = [('blka', 'blocken-type-A.rdaw'),
-                  ('blkb', 'blocken-type-B.rdaw'),
+    rdaw_songs = [('blkb', 'blocken-type-B.rdaw'),
                   ('blkc', 'blocken-type-C.rdaw')]
     lo, hi = [], []
     for k in range(0, 48):

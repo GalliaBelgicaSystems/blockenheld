@@ -71,7 +71,7 @@
 #define BGM_MIMIC    7      /* "Mimic.uge": looping Gauntlet STG3 battle theme */
 #define BGM_BOSS     8      /* "Boss fight.uge": looping Gauntlet BOSS theme */
 #define BGM_CASINO   9      /* "casino.uge": looping menu-selectable theme (tempo 4) */
-#define BGM_BLKA     10     /* "blocken-type-A.uge": looping menu-selectable theme (tempo 4, even rows) */
+#define BGM_BLKA     10     /* "blockenA.nsf": exact RETRO//DAW 2A03 register stream (assets/music/blockenA.nsf) */
 #define BGM_BLKB     11     /* "blocken-type-B.uge": looping menu-selectable theme (tempo 5, even rows) */
 #define BGM_BLKC     12     /* "blocken-type-C.uge": looping menu-selectable theme (tempo 5, even rows) */
 
@@ -108,7 +108,8 @@
 #define N_A5   29
 #define N_HOLD 255
 
-#include "sfx_songs.h"   /* generated: Mimic / Boss / Casino / Blocken Type A-C row tables */
+#include "sfx_songs.h"   /* generated: Mimic / Boss / Casino / Blocken Type B-C row tables */
+#include "blka_nsf.h"    /* generated: Blocken Type A exact RETRO//DAW NSF stream */
 
 static const unsigned char note_per_lo[30] = {
     0x00, 0x80, 0x5C, 0x3A, 0x1A, 0xFB, 0xDF, 0xC4,
@@ -248,6 +249,8 @@ static unsigned char bgm_lead_env = 0;
 static unsigned char bgm_harm_env = 0;
 static unsigned char bgm_drum_env = 0;
 static unsigned char bgm_fast = 0;
+static unsigned int  blka_pos = 0;
+static unsigned char blka_wait = 0;
 
 static void sfx_init(void) {
     APU_STATUS = 0x0F; /* Enable Pulse 1, Pulse 2, Triangle, Noise */
@@ -264,6 +267,8 @@ static void sfx_init(void) {
     bgm_lead_env = 0;
     bgm_harm_env = 0;
     bgm_drum_env = 0;
+    blka_pos = 0;
+    blka_wait = 0;
 }
 
 static void bgm_pause(unsigned char paused) {
@@ -304,6 +309,12 @@ static void bgm_start(unsigned char track) {
     bgm_harm_env = 0;
     bgm_drum_env = 0;
     bgm_fast = 0;
+    blka_pos = 0;
+    blka_wait = 0;
+    if (track == BGM_BLKA) {
+        APU_SQ1_SWEEP = 0x08;
+        APU_SQ2_SWEEP = 0x08;
+    }
     APU_TRI_CTRL = 0x00;
 }
 /* Per-channel SFX ownership so piece-move/rotate (Pulse 1) never interrupts
@@ -419,11 +430,34 @@ static void bgm_update(void) {
             /* Crisp staccato bass cutoff matching GB NR11 length=48 */
             APU_TRI_CTRL = 0x00;
         }
+    } else if (bgm_track == BGM_BLKA) {
+        /* Exact RETRO//DAW NSF register stream (assets/music/blockenA.nsf).
+         * Contains per-frame envelopes directly, so skip bgm_*_env decay. */
+        if (blka_wait != 0) {
+            blka_wait--;
+            return;
+        }
+        for (;;) {
+            unsigned char b = blka_nsf_stream[blka_pos++];
+            if (b == 0xFF) {
+                blka_pos = 0;
+                continue;
+            }
+            if (b >= 0x80) {
+                blka_wait = (unsigned char)(b - 0x80);
+                break;
+            }
+            idx = blka_nsf_stream[blka_pos++];
+            if (b >= 4 || !sfx_uses_sq1(sfx_id)) {
+                ((volatile unsigned char *)0x4000)[b] = idx;
+            }
+        }
+        return;
     } else if (bgm_track >= BGM_MIMIC_INTRO) {
         /* Mimic_intro / Mimic / Boss (tempo 6 = 5.625 f/row), casino (tempo 4 = 3.75),
-         * Blocken Type A (32-row even-step, 7.5 f/step), Type B/C (9.375 f/step). */
+         * Blocken Type B/C (32-row even-step, 9.375 f/step). */
         if (bgm_tick == 0) {
-            unsigned char sg = (unsigned char)(bgm_track - BGM_MIMIC_INTRO);
+            unsigned char sg = (unsigned char)((bgm_track >= BGM_BLKB) ? (bgm_track - BGM_MIMIC_INTRO - 1) : (bgm_track - BGM_MIMIC_INTRO));
             if (sg == 0 && bgm_step >= 9) {   /* intro sting is over: chain into the loop */
                 bgm_start(BGM_MIMIC);
                 return;
@@ -619,8 +653,7 @@ static void bgm_update(void) {
     bgm_tick++;
     {
         unsigned char lim;
-        if (bgm_track == BGM_BLKA) lim = (unsigned char)(((bgm_step & 1) ? 8 : 7) - (bgm_fast ? 1 : 0));
-        else if (bgm_track >= BGM_BLKB) lim = (unsigned char)((((0xA4 >> (bgm_step & 7)) & 1) ? 10 : 9) - (bgm_fast ? 1 : 0));
+        if (bgm_track >= BGM_BLKB) lim = (unsigned char)((((0xA4 >> (bgm_step & 7)) & 1) ? 10 : 9) - (bgm_fast ? 1 : 0));
         else if (bgm_track == BGM_CASINO) lim = (unsigned char)((((bgm_step & 3) == 3) ? 3 : 4) - (bgm_fast ? 1 : 0));
         else if (bgm_track >= BGM_MIMIC_INTRO) lim = (unsigned char)((((0xA4 >> (bgm_step & 7)) & 1) ? 5 : 6) - (bgm_fast ? 1 : 0));
         else if (bgm_track == BGM_TYPE_A) lim = (unsigned char)(((bgm_step & 1) ? 10 : 9) - (bgm_fast ? 2 : 0));
